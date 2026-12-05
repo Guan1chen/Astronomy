@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>太阳系 · 3D 立体星图</title>
+<style>
+  :root{
+    --ink:#e8ecff;
+    --dim:#8f9bc4;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden}
+  body{
+    background:
+      radial-gradient(ellipse 70% 55% at 22% 18%, rgba(58,86,170,.16), transparent 65%),
+      radial-gradient(ellipse 60% 50% at 82% 78%, rgba(120,60,140,.14), transparent 70%),
+      radial-gradient(ellipse at 50% 45%, #070c1e 0%, #04060f 55%, #010207 100%);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    touch-action:none;
+  }
+  canvas#sky{position:fixed;inset:0;display:block;cursor:grab}
+  canvas#sky.dragging{cursor:grabbing}
+  canvas#sky.hovering{cursor:pointer}
+
+  header{
+    position:fixed;top:0;left:0;right:0;z-index:20;
+    padding:22px 28px;
+    display:flex;align-items:baseline;justify-content:space-between;gap:16px;
+    pointer-events:none;
+  }
+  .brand{display:flex;align-items:baseline;gap:12px}
+  .brand h1{font-size:16px;letter-spacing:.34em;font-weight:600;text-transform:uppercase}
+  .brand span{font-size:11px;letter-spacing:.2em;color:var(--dim)}
+  .hint{font-size:11.5px;letter-spacing:.1em;color:var(--dim);text-align:right}
+
+  .legend{
+    position:fixed;left:26px;top:74px;z-index:20;
+    display:flex;flex-direction:column;gap:5px;
+    max-height:calc(100vh - 160px);overflow:hidden;
+  }
+  .legend button{
+    appearance:none;background:none;border:none;cursor:pointer;
+    display:flex;align-items:center;gap:9px;
+    color:var(--dim);font-family:inherit;
+    font-size:10px;letter-spacing:.16em;
+    padding:2px 0;
+    transition:color .25s ease,transform .25s ease;
+  }
+  .legend button:hover,.legend button.active{color:var(--ink);transform:translateX(3px)}
+  .legend i{width:6px;height:6px;border-radius:50%;display:block;flex:none}
+
+  .panel{
+    position:fixed;right:26px;bottom:26px;z-index:30;
+    width:328px;max-width:calc(100vw - 52px);
+    padding:20px 22px 20px;
+    border:1px solid rgba(120,169,255,.18);
+    border-radius:16px;
+    background:linear-gradient(160deg,rgba(16,24,52,.9),rgba(8,12,28,.84));
+    backdrop-filter:blur(14px);
+    box-shadow:0 22px 60px rgba(0,0,0,.55);
+    opacity:0;transform:translateY(18px);pointer-events:none;
+    transition:opacity .4s ease,transform .45s cubic-bezier(.2,.8,.2,1);
+  }
+  .panel.show{opacity:1;transform:translateY(0);pointer-events:auto}
+  .panel .eyebrow{font-size:10px;letter-spacing:.26em;color:var(--dim);text-transform:uppercase}
+  .panel h2{margin-top:8px;font-size:21px;font-weight:600;letter-spacing:.06em;display:flex;align-items:center;gap:10px}
+  .dot{width:9px;height:9px;border-radius:50%;box-shadow:0 0 12px currentColor;flex:none}
+  .panel p{margin-top:12px;font-size:12.5px;line-height:1.75;color:#b9c4e6}
+  .facts{
+    margin-top:15px;display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;
+    padding-top:14px;border-top:1px solid rgba(140,170,255,.14);
+  }
+  .facts .fk{font-size:10px;letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
+  .facts .fv{display:block;margin-top:4px;font-size:12.5px;font-weight:500;letter-spacing:.02em;color:var(--ink)}
+
+  .controls{
+    position:fixed;left:26px;bottom:26px;z-index:30;
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  }
+  button.ctl{
+    appearance:none;padding:10px 17px;border-radius:999px;
+    border:1px solid rgba(120,169,255,.26);
+    background:rgba(18,26,54,.72);
+    color:var(--ink);font-size:11px;letter-spacing:.16em;
+    cursor:pointer;backdrop-filter:blur(10px);
+    transition:all .25s ease;font-family:inherit;
+  }
+  button.ctl:hover{
+    border-color:rgba(120,169,255,.6);
+    background:rgba(38,56,110,.85);
+    box-shadow:0 0 22px rgba(90,140,255,.28);
+  }
+
+  @media (max-width:820px){
+    .legend{display:none}
+    .panel{left:14px;right:14px;bottom:14px;width:auto}
+    .controls{left:14px;top:56px;bottom:auto}
+    header{padding:16px 18px}
+    .brand span,.hint{display:none}
+  }
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+
+<header>
+  <div class="brand">
+    <h1>Solar System</h1>
+    <span>3D 立体星图 · 真实轨道数据</span>
+  </div>
+  <div class="hint">拖拽旋转 · 滚轮缩放 · 点击天体</div>
+</header>
+
+<nav class="legend" id="legend"></nav>
+
+<div class="controls">
+  <button class="ctl" id="toggle">暂停</button>
+  <button class="ctl" id="speed">速度 ×1</button>
+  <button class="ctl" id="reset">重置视角</button>
+</div>
+
+<aside class="panel" id="panel">
+  <div class="eyebrow" id="p-unit">天体档案</div>
+  <h2><span class="dot" id="p-dot"></span><span id="p-name">太阳</span></h2>
+  <p id="p-desc"></p>
+  <div class="facts" id="p-facts"></div>
+</aside>
+
+<script>
+"use strict";
+
+/* =========================================================
+   尺度说明
+   轨道：按真实半长轴（AU）等比压缩映射（r^0.386），保留真实
+         偏心率、倾角、升交点与近日点方向。
+   尺寸：按真实直径压缩映射（d^0.40），保留大小排序。
+   速度：按开普勒第三定律排序后做时间压缩，近日点自然加速。
+   ========================================================= */
+
+const D2R = Math.PI / 180;
+const SIZE_BASE = 11.0;
+let sizeMode = "real";            // real = 真实直径比例；visual = 视觉增强
+const REAL_SIZE_K = 4.308e-5;     // 真实比例：每公里直径对应的世界单位
+
+function auToWorld(au){ return 124 * Math.pow(Math.max(au, 1e-4), 0.386); }
+function diaToWorld(km){ return Math.max(3.0, SIZE_BASE * Math.pow(km / 12742, 0.40)); }
+
+/* 真实比例下太阳半径为 60，木星 6.0，地球 0.55 —— 直径比与真实一致 */
+function bodyRadius(dia){
+  if (sizeMode === "real") return Math.max(0.45, dia * REAL_SIZE_K);
+  return diaToWorld(dia);
+}
+function sunRadiusWorld(){ return sizeMode === "real" ? 60 : 26; }
+
+/* ================= 行星（真实轨道根数，J2000 近似） ================= */
+const PLANETS = [
+  { key:"mercury", name:"水星", en:"MERCURY", color:"#b9a99a", dia:4879,
+    el:{a:0.38710, e:0.20563, inc:7.005, O:48.331, w:29.124, M0:174.8},
+    facts:[["轨道半长轴","0.387 AU"],["公转周期","88 天"],["直径","4,879 km"],["已知卫星","0"]],
+    desc:"太阳系最小的行星，轨道偏心率高达 0.206。几乎没有大气，昼夜温差超过 600℃。" },
+
+  { key:"venus", name:"金星", en:"VENUS", color:"#e5c07b", dia:12104,
+    el:{a:0.72333, e:0.00677, inc:3.395, O:76.680, w:54.884, M0:50.1},
+    facts:[["轨道半长轴","0.723 AU"],["公转周期","225 天"],["直径","12,104 km"],["已知卫星","0"]],
+    desc:"被浓密二氧化碳与硫酸云包裹，表面温度约 465℃，是太阳系中最炽热的行星。" },
+
+  { key:"earth", name:"地球", en:"EARTH", color:"#5aa9e6", dia:12742,
+    el:{a:1.00000, e:0.01671, inc:0.0, O:0.0, w:288.06, M0:358.6},
+    facts:[["轨道半长轴","1.000 AU"],["公转周期","365.25 天"],["直径","12,742 km"],["已知卫星","1"]],
+    desc:"已知唯一存在生命的天体。71% 的表面被液态水覆盖，拥有磁场与含氧大气。" },
+
+  { key:"mars", name:"火星", en:"MARS", color:"#e07a5f", dia:6779,
+    el:{a:1.52371, e:0.09339, inc:1.850, O:49.558, w:286.50, M0:19.4},
+    facts:[["轨道半长轴","1.524 AU"],["公转周期","687 天"],["直径","6,779 km"],["已知卫星","2"]],
+    desc:"因表面氧化铁而呈红色。拥有太阳系最高的火山奥林帕斯山与巨大的水手号峡谷。" },
+
+  { key:"jupiter", name:"木星", en:"JUPITER", color:"#d9a877", dia:139820,
+    ring:{ tilt:3.1, color:"214,186,150", bands:[{r:1.55,w:0.26,a:0.20},{r:1.98,w:0.34,a:0.11}] },
+    el:{a:5.2029, e:0.0484, inc:1.303, O:100.464, w:273.867, M0:20.0},
+    facts:[["轨道半长轴","5.203 AU"],["公转周期","11.86 年"],["直径","139,820 km"],["已知卫星","95+"],["环系统","4 道暗环"]],
+    desc:"太阳系最大的行星，质量是其余行星总和的 2.5 倍。大红斑是持续数百年的巨型风暴，另有极暗的尘埃环。" },
+
+  { key:"saturn", name:"土星", en:"SATURN", color:"#e8d3a0", dia:116460,
+    ring:{ tilt:26.7, color:"240,220,172", bands:[
+      {r:1.38, w:0.22, a:0.38},
+      {r:1.74, w:0.42, a:0.92},
+      {r:2.16, w:0.24, a:0.62}
+    ]},
+    el:{a:9.5367, e:0.0539, inc:2.489, O:113.665, w:339.392, M0:317.0},
+    facts:[["轨道半长轴","9.537 AU"],["公转周期","29.45 年"],["直径","116,460 km"],["已知卫星","146+"],["环系统","主环 + 卡西尼缝"]],
+    desc:"以壮观的环系统著称，环主要由冰粒与岩石碎块组成，分为 C、B、A 三组主环，中间夹着卡西尼缝。" },
+
+  { key:"uranus", name:"天王星", en:"URANUS", color:"#8fd8d8", dia:50724,
+    ring:{ tilt:97.8, color:"188,220,226", bands:[
+      {r:1.60, w:0.07, a:0.52},
+      {r:1.78, w:0.05, a:0.42},
+      {r:1.96, w:0.07, a:0.46},
+      {r:2.16, w:0.05, a:0.30}
+    ]},
+    el:{a:19.189, e:0.0473, inc:0.773, O:74.006, w:96.998, M0:142.2},
+    facts:[["轨道半长轴","19.19 AU"],["公转周期","84.0 年"],["直径","50,724 km"],["已知卫星","28"],["环系统","13 道窄环"],["自转轴倾角","97.8° 躺着转"]],
+    desc:"自转轴倾斜 97.8°，几乎是躺着绕太阳滚行，环系统因此接近竖直。甲烷吸收红光，使它呈现青蓝色。" },
+
+  { key:"neptune", name:"海王星", en:"NEPTUNE", color:"#5b6cf0", dia:49244,
+    ring:{ tilt:28.3, color:"168,186,232", bands:[
+      {r:1.56, w:0.10, a:0.26},
+      {r:1.90, w:0.12, a:0.18},
+      {r:2.18, w:0.06, a:0.34}
+    ]},
+    el:{a:30.070, e:0.0086, inc:1.770, O:131.784, w:273.187, M0:259.9},
+    facts:[["轨道半长轴","30.07 AU"],["公转周期","164.8 年"],["直径","49,244 km"],["已知卫星","16"],["环系统","5 道暗环"]],
+    desc:"距太阳最远的行星，风速可超过 2,000 km/h。拥有 5 道由暗尘埃构成的稀薄环。" },
+
+  { key:"pluto", name:"冥王星", en:"PLUTO", color:"#c9b7a4", dia:2377, dwarf:true,
+    el:{a:39.482, e:0.2488, inc:17.16, O:110.299, w:113.834, M0:14.5},
+    facts:[["轨道半长轴","39.48 AU"],["公转周期","247.9 年"],["直径","2,377 km"],["已知卫星","5"]],
+    desc:"柯伊伯带最著名的矮行星。轨道偏心率 0.249、倾角 17°，近日点比海王星更靠近太阳，2006 年被重新归类为矮行星。" }
+];
+
+const SUN = {
+  name:"太阳", en:"SOL", color:"#ffb347",
+  desc:"太阳系的中心恒星，占系统总质量的 99.86%。核心每秒将约 6 亿吨氢聚变为氦，为整个行星系提供能量。",
+  facts:[["直径","1,392,700 km"],["表面温度","约 5,500℃"],["质量占比","99.86%"],["自转周期","约 25 天"],["可容纳木星","约 988 个"],["可容纳地球","约 130 万个"]]
+};
+
+/* ================= 卫星（真实直径与宿主） ================= */
+const MOONS = [
+  { host:"earth",   name:"月球", en:"MOON", d:3475, dist:2.6, inc:5,  color:"#cfd4dc",
+    facts:[["宿主","地球"],["直径","3,475 km"],["轨道半径","384,400 km"],["公转周期","27.3 天"]],
+    desc:"地球唯一的天然卫星，直径约为地球的 1/4，正以每年约 3.8 cm 的速度远离地球。" },
+  { host:"mars",    name:"火卫一", en:"PHOBOS", d:22, dist:1.9, inc:12, color:"#b5a493",
+    facts:[["宿主","火星"],["直径","约 22 km"],["轨道半径","9,376 km"],["公转周期","7.7 小时"]],
+    desc:"不规则形状的小卫星，轨道正缓慢衰减，最终可能解体成一圈行星环。" },
+  { host:"mars",    name:"火卫二", en:"DEIMOS", d:12, dist:2.7, inc:8, color:"#a89a8c",
+    facts:[["宿主","火星"],["直径","约 12 km"],["轨道半径","23,463 km"],["公转周期","30.3 小时"]],
+    desc:"火星较小的卫星，表面覆盖风化尘埃，是太阳系中最小的已知卫星之一。" },
+  { host:"jupiter", name:"木卫一", en:"IO", d:3643, dist:1.9, inc:3, color:"#e8d17a",
+    facts:[["宿主","木星"],["直径","3,643 km"],["轨道半径","421,700 km"],["公转周期","1.77 天"]],
+    desc:"太阳系火山活动最剧烈的天体，表面被硫化物喷发不断重塑。" },
+  { host:"jupiter", name:"木卫二", en:"EUROPA", d:3122, dist:2.4, inc:2, color:"#dcd6c8",
+    facts:[["宿主","木星"],["直径","3,122 km"],["轨道半径","671,000 km"],["公转周期","3.55 天"]],
+    desc:"冰壳之下可能存在全球性液态海洋，是寻找地外生命的重点探测目标。" },
+  { host:"jupiter", name:"木卫三", en:"GANYMEDE", d:5268, dist:3.0, inc:4, color:"#b8ac9a",
+    facts:[["宿主","木星"],["直径","5,268 km"],["轨道半径","1,070,400 km"],["公转周期","7.15 天"]],
+    desc:"太阳系最大的卫星，直径超过水星，并且拥有自身的磁场。" },
+  { host:"jupiter", name:"木卫四", en:"CALLISTO", d:4821, dist:3.7, inc:6, color:"#9d9486",
+    facts:[["宿主","木星"],["直径","4,821 km"],["轨道半径","1,882,700 km"],["公转周期","16.7 天"]],
+    desc:"表面布满古老撞击坑，是太阳系中撞击坑最密集的天体之一。" },
+  { host:"saturn",  name:"土卫六", en:"TITAN", d:5150, dist:2.7, inc:5, color:"#d9b26a",
+    facts:[["宿主","土星"],["直径","5,150 km"],["轨道半径","1,221,870 km"],["公转周期","15.9 天"]],
+    desc:"拥有浓厚氮气大气与液态甲烷湖泊，是太阳系第二大卫星。" },
+  { host:"saturn",  name:"土卫五", en:"RHEA", d:1527, dist:2.0, inc:7, color:"#cfcabd",
+    facts:[["宿主","土星"],["直径","1,527 km"],["轨道半径","527,100 km"],["公转周期","4.52 天"]],
+    desc:"土星第二大卫星，主要由水冰构成，表面有大量明亮的撞击坑。" },
+  { host:"uranus",  name:"天卫三", en:"TITANIA", d:1578, dist:2.4, inc:6, color:"#b9c2c2",
+    facts:[["宿主","天王星"],["直径","1,578 km"],["轨道半径","435,900 km"],["公转周期","8.71 天"]],
+    desc:"天王星最大的卫星，表面分布着巨大的峡谷与断层系统。" },
+  { host:"neptune", name:"海卫一", en:"TRITON", d:2707, dist:2.3, inc:8, color:"#c3ccd8",
+    facts:[["宿主","海王星"],["直径","2,707 km"],["轨道半径","354,800 km"],["公转周期","5.88 天"]],
+    desc:"沿逆行轨道运行，可能是被海王星捕获的柯伊伯带天体，表面存在氮气冰火山。" },
+  { host:"pluto",   name:"冥卫一", en:"CHARON", d:1212, dist:2.2, inc:4, color:"#b0a49a",
+    facts:[["宿主","冥王星"],["直径","1,212 km"],["轨道半径","19,591 km"],["公转周期","6.39 天"]],
+    desc:"冥王星最大的卫星，直径接近冥王星的一半，两者互相潮汐锁定，绕共同质心旋转。" },
+
+  { host:"jupiter", name:"木卫五", en:"AMALTHEA", d:167, dist:1.65, inc:4, color:"#b09a86",
+    facts:[["宿主","木星"],["直径","167 km"],["轨道半径","181,400 km"],["公转周期","0.50 天"]],
+    desc:"形状不规则的内侧小卫星，是太阳系中颜色最红的天体之一。" },
+  { host:"jupiter", name:"木卫六", en:"HIMALIA", d:170, dist:3.4, inc:15, color:"#9c9384",
+    facts:[["宿主","木星"],["直径","170 km"],["轨道半径","11,461,000 km"],["公转周期","250 天"]],
+    desc:"木星最大的不规则卫星，属于远距离的喜马利亚卫星群。" },
+
+  { host:"saturn",  name:"土卫一", en:"MIMAS", d:396, dist:1.7, inc:5, color:"#c8c6c0",
+    facts:[["宿主","土星"],["直径","396 km"],["轨道半径","185,500 km"],["公转周期","0.94 天"]],
+    desc:"布满撞击坑的小卫星，拥有巨大的赫歇尔陨石坑，被称为“死星”。" },
+  { host:"saturn",  name:"土卫二", en:"ENCELADUS", d:504, dist:1.95, inc:4, color:"#e8eef2",
+    facts:[["宿主","土星"],["直径","504 km"],["轨道半径","238,000 km"],["公转周期","1.37 天"]],
+    desc:"南极存在冰喷泉，向太空喷射水汽与有机分子，冰壳下有液态水海洋。" },
+  { host:"saturn",  name:"土卫三", en:"TETHYS", d:1062, dist:2.3, inc:6, color:"#d5d7d8",
+    facts:[["宿主","土星"],["直径","1,062 km"],["轨道半径","294,700 km"],["公转周期","1.89 天"]],
+    desc:"几乎全部由水冰构成，表面有巨大的伊萨卡峡谷。" },
+  { host:"saturn",  name:"土卫四", en:"DIONE", d:1123, dist:2.55, inc:5, color:"#cfd2d4",
+    facts:[["宿主","土星"],["直径","1,123 km"],["轨道半径","377,400 km"],["公转周期","2.74 天"]],
+    desc:"表面有明亮的冰崖网络，可能存在稀薄的氧气外逸层。" },
+  { host:"saturn",  name:"土卫七", en:"HYPERION", d:270, dist:3.1, inc:9, color:"#c2b9a8",
+    facts:[["宿主","土星"],["直径","270 km"],["轨道半径","1,481,000 km"],["公转周期","21.3 天"]],
+    desc:"形状极不规则、表面多孔如海绵，自转呈混沌状态。" },
+  { host:"saturn",  name:"土卫八", en:"IAPETUS", d:1469, dist:3.5, inc:8, color:"#b6ab96",
+    facts:[["宿主","土星"],["直径","1,469 km"],["轨道半径","3,561,000 km"],["公转周期","79.3 天"]],
+    desc:"一面亮如雪、一面暗如煤，两半球反照率相差十倍。" },
+
+  { host:"uranus",  name:"天卫五", en:"MIRANDA", d:472, dist:1.7, inc:7, color:"#c2cdd0",
+    facts:[["宿主","天王星"],["直径","472 km"],["轨道半径","129,900 km"],["公转周期","1.41 天"]],
+    desc:"表面被巨大的断层崖切割，地形破碎，是天王星系统中最奇特的天体。" },
+  { host:"uranus",  name:"天卫一", en:"ARIEL", d:1158, dist:2.0, inc:6, color:"#cbd6d8",
+    facts:[["宿主","天王星"],["直径","1,158 km"],["轨道半径","190,900 km"],["公转周期","2.52 天"]],
+    desc:"天卫中表面最年轻、最明亮的一颗，存在明显的冰流痕迹。" },
+  { host:"uranus",  name:"天卫二", en:"UMBRIEL", d:1169, dist:2.3, inc:5, color:"#a9b2b6",
+    facts:[["宿主","天王星"],["直径","1,169 km"],["轨道半径","266,000 km"],["公转周期","4.14 天"]],
+    desc:"表面古老而昏暗，反照率在天王星主要卫星中最低。" },
+  { host:"uranus",  name:"天卫四", en:"OBERON", d:1523, dist:2.9, inc:6, color:"#b4bcbf",
+    facts:[["宿主","天王星"],["直径","1,523 km"],["轨道半径","583,500 km"],["公转周期","13.5 天"]],
+    desc:"天王星最外侧的大型卫星，表面有暗色的坑底沉积物。" },
+
+  { host:"neptune", name:"海卫七", en:"LARISSA", d:194, dist:1.7, inc:9, color:"#a8b2c2",
+    facts:[["宿主","海王星"],["直径","194 km"],["轨道半径","73,500 km"],["公转周期","0.55 天"]],
+    desc:"形状不规则的内侧小卫星，表面布满撞击坑。" },
+  { host:"neptune", name:"海卫八", en:"PROTEUS", d:420, dist:2.0, inc:8, color:"#b0b8c4",
+    facts:[["宿主","海王星"],["直径","420 km"],["轨道半径","117,600 km"],["公转周期","1.12 天"]],
+    desc:"形状接近不规则多面体，已接近能靠自身引力变圆的临界大小。" },
+  { host:"neptune", name:"海卫二", en:"NEREID", d:340, dist:3.2, inc:12, color:"#b8c0cc",
+    facts:[["宿主","海王星"],["直径","340 km"],["轨道半径","5,513,000 km"],["公转周期","360 天"]],
+    desc:"轨道偏心率高达 0.75，是太阳系中轨道最扁的卫星之一。" },
+
+  { host:"pluto",   name:"冥卫二", en:"NIX", d:49, dist:2.9, inc:6, color:"#c2b8ae",
+    facts:[["宿主","冥王星"],["直径","49 km"],["轨道半径","48,700 km"],["发现年份","2005"]],
+    desc:"新视野号拍摄到的小卫星，表面由水冰构成，自转不规则。" },
+  { host:"pluto",   name:"冥卫三", en:"HYDRA", d:51, dist:3.4, inc:7, color:"#b8aea4",
+    facts:[["宿主","冥王星"],["直径","51 km"],["轨道半径","64,700 km"],["发现年份","2005"]],
+    desc:"冥王星最外侧的已知卫星，表面水冰反照率较高。" },
+  { host:"pluto",   name:"冥卫四", en:"KERBEROS", d:19, dist:3.9, inc:9, color:"#8f867e",
+    facts:[["宿主","冥王星"],["直径","19 km"],["轨道半径","57,800 km"],["发现年份","2011"]],
+    desc:"形状不规则的小卫星，可能是冥王星与卡戎撞击后的碎片。" },
+  { host:"pluto",   name:"冥卫五", en:"STYX", d:16, dist:4.4, inc:10, color:"#8a827a",
+    facts:[["宿主","冥王星"],["直径","16 km"],["轨道半径","42,700 km"],["发现年份","2012"]],
+    desc:"冥王星最小的已知卫星，与冥卫二、三共同构成外围卫星群。" }
+];
+
+/* 按真实数量补齐其余已知卫星（以编号表示） */
+const MOON_COUNTS = { earth:1, mars:2, jupiter:95, saturn:146, uranus:28, neptune:16, pluto:5 };
+PLANETS.forEach(p => {
+  const total = MOON_COUNTS[p.key] || 0;
+  let have = 0;
+  MOONS.forEach(m => { if (m.host === p.key) have++; });
+  for (let i = have; i < total; i++){
+    const n = i + 1;
+    MOONS.push({
+      host: p.key,
+      minor: true,
+      name: "卫星 " + n,
+      en: p.en.slice(0, 3) + "-" + n,
+      d: 2 + Math.random() * 38,
+      R: 1.6 + Math.random() * 55,
+      e: Math.random() * 0.22,
+      color: "#a6b4cc",
+      facts: [["宿主", p.name], ["类型", "小卫星"], ["编号", "第 " + n + " 颗"], ["总数", total + " 颗"]],
+      desc: p.name + "的一颗已编号小卫星，多为近年由地面巡天或探测器新发现的不规则小天体。"
+    });
+  }
+});
+
+/* ================= 彗星（真实轨道根数） ================= */
+const COMETS = [
+  { key:"halley", name:"哈雷彗星", en:"1P/HALLEY", a:17.834, e:0.96714, inc:162.26, O:58.42, w:111.33, M0:38,
+    color:"#bfe6ff", nucleus:11,
+    facts:[["轨道半长轴","17.83 AU"],["公转周期","75.3 年"],["近日点","0.586 AU"],["彗核直径","约 11 km"]],
+    desc:"最著名的短周期彗星，约 76 年回归一次。轨道倾角 162°，是一颗逆行彗星。" },
+  { key:"encke", name:"恩克彗星", en:"2P/ENCKE", a:2.2152, e:0.8483, inc:11.78, O:334.57, w:186.55, M0:200,
+    color:"#cfe3ff", nucleus:4.8,
+    facts:[["轨道半长轴","2.215 AU"],["公转周期","3.30 年"],["近日点","0.336 AU"],["彗核直径","约 4.8 km"]],
+    desc:"公转周期最短的彗星之一，是每年 10 月金牛座流星雨的母体。" },
+  { key:"chury", name:"67P 彗星", en:"67P/CHURYUMOV", a:3.4630, e:0.6410, inc:7.04, O:50.15, w:12.78, M0:120,
+    color:"#d7ecff", nucleus:4.1,
+    facts:[["轨道半长轴","3.463 AU"],["公转周期","6.44 年"],["近日点","1.243 AU"],["彗核直径","约 4.1 km"]],
+    desc:"罗塞塔号探测器环绕探测的彗星，双瓣形彗核，表面富含水冰与有机分子。" }
+];
+
+/* ================= 尺度与轨道计算 ================= */
+function elRate(a){ return 0.36 / Math.pow(a, 0.85); }
+
+function prepEl(e){
+  return {
+    a:e.a, e:e.e,
+    i:(e.inc||0)*D2R, O:(e.O||0)*D2R, w:(e.w||0)*D2R,
+    M0:(e.M0||0)*D2R, rate: elRate(e.a)
+  };
+}
+
+function elTrig(el){
+  return {
+    cO:Math.cos(el.O), sO:Math.sin(el.O),
+    cw:Math.cos(el.w), sw:Math.sin(el.w),
+    ci:Math.cos(el.i), si:Math.sin(el.i)
+  };
+}
+
+/* 解开普勒方程并返回世界坐标（y 为黄道北极） */
+function keplerWorld(el, time){
+  const M = el.M0 + el.rate * time;
+  let E = M;
+  for (let k = 0; k < 5; k++){
+    E = E - (E - el.e * Math.sin(E) - M) / (1 - el.e * Math.cos(E));
+  }
+  const xp = el.a * (Math.cos(E) - el.e);
+  const yp = el.a * Math.sqrt(1 - el.e * el.e) * Math.sin(E);
+  const rAU = Math.hypot(xp, yp);
+  const f = rAU > 1e-9 ? auToWorld(rAU) / rAU : 0;
+  const px = xp * f, py = yp * f;
+
+  const t = elTrig(el);
+  const X = px * (t.cw * t.cO - t.sw * t.sO * t.ci) + py * (-t.sw * t.cO - t.cw * t.sO * t.ci);
+  const Y = px * (t.cw * t.sO + t.sw * t.cO * t.ci) + py * (-t.sw * t.sO + t.cw * t.cO * t.ci);
+  const Z = px * (t.sw * t.si) + py * (t.cw * t.si);
+  return { x:X, y:Z, z:Y, rAU };
+}
+
+function orbitPath(el, steps){
+  const t = elTrig(el);
+  const pts = [];
+  for (let k = 0; k <= steps; k++){
+    const E = (k / steps) * Math.PI * 2;
+    const xp = el.a * (Math.cos(E) - el.e);
+    const yp = el.a * Math.sqrt(1 - el.e * el.e) * Math.sin(E);
+    const rAU = Math.hypot(xp, yp);
+    const f = rAU > 1e-9 ? auToWorld(rAU) / rAU : 0;
+    const px = xp * f, py = yp * f;
+    pts.push({
+      x: px * (t.cw * t.cO - t.sw * t.sO * t.ci) + py * (-t.sw * t.cO - t.cw * t.sO * t.ci),
+      y: px * (t.sw * t.si) + py * (t.cw * t.si),
+      z: px * (t.cw * t.sO + t.sw * t.cO * t.ci) + py * (-t.sw * t.sO + t.cw * t.cO * t.ci)
+    });
+  }
+  return pts;
+}
+
+/* 自转轴倾角（度）—— 天王星几乎躺倒 */
+const AXIAL_TILT = {
+  mercury:0.03, venus:177.4, earth:23.44, mars:25.19,
+  jupiter:3.13, saturn:26.73, uranus:97.77, neptune:28.32, pluto:122.53
+};
+
+/* 初始化 */
+PLANETS.forEach((p, i) => {
+  p.el = prepEl(p.el);
+  p.worldR = bodyRadius(p.dia);
+  p.path = orbitPath(p.el, 180);
+  p.axialTilt = AXIAL_TILT[p.key] || 0;
+  p.spinBasis = ringBasis(p.el, p.axialTilt);
+  p.spinPhase = i * 1.13;
+  p.spinRate = 0.5 + (i % 3) * 0.16;
+  if (p.ring) p.ringBasis = p.spinBasis;
+});
+
+COMETS.forEach((c, i) => {
+  c.el = prepEl(c);
+  c.worldR = 2.2;
+  c.path = orbitPath(c.el, 260);
+});
+
+/* 卫星真实轨道：R = 轨道半径 / 行星半径，e = 偏心率（均为实测值） */
+const MOON_ORBIT = {
+  MOON:[60.3,0.0549], PHOBOS:[2.77,0.0151], DEIMOS:[6.92,0.0002],
+  IO:[5.90,0.0041], EUROPA:[9.39,0.0090], GANYMEDE:[14.97,0.0013], CALLISTO:[26.3,0.0074],
+  AMALTHEA:[2.54,0.0032], HIMALIA:[160.3,0.1620],
+  MIMAS:[3.19,0.0196], ENCELADUS:[4.09,0.0047], TETHYS:[5.06,0.0001], DIONE:[6.48,0.0022],
+  RHEA:[9.05,0.0013], TITAN:[20.98,0.0288], HYPERION:[25.4,0.1230], IAPETUS:[61.2,0.0286],
+  MIRANDA:[5.12,0.0013], ARIEL:[7.53,0.0012], UMBRIEL:[10.49,0.0039], TITANIA:[17.19,0.0011], OBERON:[23.0,0.0014],
+  TRITON:[14.41,0.0001], NEREID:[223.9,0.7507], LARISSA:[2.98,0.0014], PROTEUS:[4.78,0.0005],
+  CHARON:[16.49,0.0002], NIX:[41.0,0.0020], HYDRA:[54.5,0.0059], KERBEROS:[48.7,0.0033], STYX:[35.9,0.0002]
+};
+
+const HOST_PLANET = {};
+PLANETS.forEach(p => { HOST_PLANET[p.key] = p; });
+
+/* 各行星系统内最外侧卫星的真实轨道半径，用于压缩映射 */
+const MOON_RMAX = {};
+MOONS.forEach(m => {
+  const o = MOON_ORBIT[m.en];
+  m.Rreal = o ? o[0] : (m.R || 5);
+  m.e = o ? o[1] : (m.e || 0);
+  if (!MOON_RMAX[m.host] || m.Rreal > MOON_RMAX[m.host]) MOON_RMAX[m.host] = m.Rreal;
+});
+
+MOONS.forEach((m, i) => {
+  const host = HOST_PLANET[m.host];
+  if (!host) return;
+  m.hostPlanet = host;
+  // 真实轨道半径经 r^0.5 压缩，映射到 1.30~3.80 倍行星半径
+  const rmax = MOON_RMAX[m.host] || m.Rreal;
+  m.rDisp = 1.30 + 2.50 * Math.pow(m.Rreal / rmax, 0.5);
+  m.rWorld = host.worldR * m.rDisp;
+  m.phase = i * 1.37;
+  m.argPeri = (i * 2.399) % (Math.PI * 2);
+  m.rate = 1.15 / Math.pow(m.rDisp, 1.1);
+  m.worldR = Math.max(1.3, diaToWorld(m.d) * 0.55);
+  m.path = m.minor ? null : moonPath(m);
+});
+
+/* 卫星椭圆轨道采样点（在宿主行星赤道平面内） */
+function moonPath(m){
+  const pts = [];
+  const N = 40;
+  const b = Math.sqrt(Math.max(0, 1 - m.e * m.e));
+  const c = Math.cos(m.argPeri), s = Math.sin(m.argPeri);
+  for (let k = 0; k <= N; k++){
+    const E = (k / N) * Math.PI * 2;
+    const x = m.rWorld * (Math.cos(E) - m.e);
+    const y = m.rWorld * b * Math.sin(E);
+    pts.push({ x: x * c - y * s, y: x * s + y * c });
+  }
+  return pts;
+}
+
+/* 切换比例模式后重建所有天体的尺寸与卫星轨道 */
+function rebuildBodies(){
+  PLANETS.forEach(p => { p.worldR = bodyRadius(p.dia); });
+  MOONS.forEach(m => {
+    const host = HOST_PLANET[m.host];
+    if (!host) return;
+    m.rWorld = host.worldR * m.rDisp;
+    m.worldR = sizeMode === "real"
+      ? Math.max(0.4, m.d * REAL_SIZE_K)
+      : Math.max(1.3, diaToWorld(m.d) * 0.55);
+    m.path = m.minor ? null : moonPath(m);
+  });
+}
+
+/* ================= 画布与相机 ================= */
+const canvas = document.getElementById("sky");
+const ctx = canvas.getContext("2d");
+let W = 0, H = 0, DPR = 1, fit = 1;
+
+const CAM = 2300;
+let yaw = 0.72;
+let tilt = 26 * Math.PI / 180;
+let zoom = 1;
+
+const TILT_MIN = 4 * Math.PI / 180;
+const TILT_MAX = 88 * Math.PI / 180;
+
+let paused = false;
+let speedFactor = 1;
+let t = 0;
+let selectedId = null;
+let hoveredId = null;
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  fit = Math.min(W, H) * 0.45 / 578;
+}
+window.addEventListener("resize", resize);
+
+/* ================= 星空 ================= */
+const STARS = [];
+for (let i = 0; i < 330; i++){
+  const u = Math.random() * 2 - 1;
+  const th = Math.random() * Math.PI * 2;
+  const s = Math.sqrt(1 - u * u);
+  STARS.push({
+    x: s * Math.cos(th), y: u, z: s * Math.sin(th),
+    r: 0.5 + Math.random() * 1.5,
+    a: 0.25 + Math.random() * 0.65,
+    hue: Math.random() < 0.16 ? "rgba(190,210,255," : (Math.random() < 0.1 ? "rgba(255,225,190," : "rgba(255,255,255,")
+  });
+}
+
+/* ================= 小行星带 / 柯伊伯带 ================= */
+function makeBelt(count, aMin, aMax, incMax, color, sizeMax){
+  const arr = [];
+  for (let i = 0; i < count; i++){
+    const a = aMin + Math.random() * (aMax - aMin);
+    arr.push({
+      a,
+      e: Math.random() * 0.16,
+      inc: (Math.random() * 2 - 1) * incMax * D2R,
+      phase: Math.random() * Math.PI * 2,
+      rate: elRate(a) * (0.9 + Math.random() * 0.2),
+      size: 0.6 + Math.random() * sizeMax,
+      color
+    });
+  }
+  return arr;
+}
+
+const ASTEROIDS = makeBelt(340, 2.1, 3.3, 11, "rgba(196,178,152,", 0.9);
+const KUIPER    = makeBelt(460, 30, 50, 13, "rgba(168,196,232,", 0.85);
+
+/* ================= 流星 ================= */
+const meteors = [];
+let meteorTimer = 1.2;
+
+function spawnMeteor(){
+  const fromLeft = Math.random() < 0.5;
+  const sx = fromLeft ? -60 : W + 60;
+  const sy = Math.random() * H * 0.75;
+  const ang = 0.35 + Math.random() * 0.5;
+  const sp = 520 + Math.random() * 460;
+  const dir = fromLeft ? 1 : -1;
+  meteors.push({
+    x: sx, y: sy,
+    vx: dir * Math.cos(ang) * sp,
+    vy: Math.sin(ang) * sp,
+    life: 0, max: 0.9 + Math.random() * 0.6,
+    w: 0.9 + Math.random() * 1.0
+  });
+}
+
+/* ================= 投影 ================= */
+let CY = 1, SY = 0, CT = 1, ST = 0, SCALE = 1;
+
+function updateCamera(){
+  CY = Math.cos(yaw); SY = Math.sin(yaw);
+  CT = Math.cos(tilt); ST = Math.sin(tilt);
+  SCALE = fit * zoom;
+}
+
+function project(x, y, z){
+  const x1 =  x * CY + z * SY;
+  const z1 = -x * SY + z * CY;
+  const y2 =  y * CT - z1 * ST;
+  const z2 =  y * ST + z1 * CT;
+  const depth = CAM - z2;
+  const k = CAM / Math.max(depth, 60);
+  return { x: W / 2 + x1 * k * SCALE, y: H / 2 - y2 * k * SCALE, depth, k };
+}
+
+/* ================= 绘制工具 ================= */
+function shade(hex, amt){
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  const f = (v) => Math.max(0, Math.min(255, Math.round(v + (amt < 0 ? v * amt : (255 - v) * amt))));
+  return "rgb(" + f(r) + "," + f(g) + "," + f(b) + ")";
+}
+
+function drawStars(){
+  const Rpx = Math.hypot(W, H) * 0.62;
+  for (let i = 0; i < STARS.length; i++){
+    const st = STARS[i];
+    const x1 =  st.x * CY + st.z * SY;
+    const z1 = -st.x * SY + st.z * CY;
+    const y2 =  st.y * CT - z1 * ST;
+    const z2 =  st.y * ST + z1 * CT;
+    if (z2 < -0.25) continue;
+    const sx = W / 2 + x1 * Rpx;
+    const sy = H / 2 - y2 * Rpx;
+    if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) continue;
+    const alpha = st.a * Math.min(1, (z2 + 0.35) / 1.25);
+    ctx.fillStyle = st.hue + alpha.toFixed(3) + ")";
+    ctx.beginPath(); ctx.arc(sx, sy, st.r, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawBelt(belt, alpha){
+  for (let i = 0; i < belt.length; i++){
+    const b = belt[i];
+    const ang = b.phase + b.rate * t;
+    const rAU = b.a * (1 - b.e * Math.cos(ang));
+    const rw = auToWorld(rAU);
+    const wy = Math.sin(b.inc) * rw * 0.35;
+    const pt = project(rw * Math.cos(ang), wy, rw * Math.sin(ang));
+    const s = b.size * pt.k;
+    ctx.fillStyle = b.color + (alpha * Math.min(1, pt.k * 0.9)).toFixed(3) + ")";
+    ctx.fillRect(pt.x, pt.y, s, s);
+  }
+}
+
+function drawOrbit(path, color, hot){
+  ctx.lineWidth = 1;
+  let prev = null;
+  for (let i = 0; i < path.length; i++){
+    const p = path[i];
+    const pt = project(p.x, p.y, p.z);
+    if (prev){
+      const shadeK = 0.4 + 0.6 * ((pt.k - 0.8) / 0.55);
+      const a = Math.max(0.03, Math.min(1, shadeK));
+      ctx.strokeStyle = color + a.toFixed(3) + ")";
+      ctx.beginPath();
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(pt.x, pt.y);
+      ctx.stroke();
+    }
+    prev = pt;
+  }
+}
+
+function drawSun(sx, sy, r){
+  const glow = sizeMode === "real" ? 2.6 : 5.4;
+  let g = ctx.createRadialGradient(sx, sy, r * 0.6, sx, sy, r * glow);
+  g.addColorStop(0, "rgba(255,178,74,.34)");
+  g.addColorStop(0.35, "rgba(255,140,40,.13)");
+  g.addColorStop(1, "rgba(255,120,20,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(sx, sy, r * glow, 0, Math.PI * 2); ctx.fill();
+
+  g = ctx.createRadialGradient(sx - r * 0.3, sy - r * 0.32, r * 0.1, sx, sy, r);
+  g.addColorStop(0, "#fffdf0");
+  g.addColorStop(0.3, "#ffe9a8");
+  g.addColorStop(0.62, "#ffb648");
+  g.addColorStop(0.86, "#f58024");
+  g.addColorStop(1, "#c7480a");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawPlanet(color, sx, sy, r){
+  const g = ctx.createRadialGradient(sx - r * 0.36, sy - r * 0.38, r * 0.08, sx, sy, r * 1.06);
+  g.addColorStop(0, "rgba(255,255,255,.92)");
+  g.addColorStop(0.28, color);
+  g.addColorStop(0.82, shade(color, -0.45));
+  g.addColorStop(1, shade(color, -0.82));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.16)";
+  ctx.lineWidth = Math.max(0.6, r * 0.07);
+  ctx.beginPath(); ctx.arc(sx, sy, r * 0.99, 0, Math.PI * 2); ctx.stroke();
+}
+
+/* 行星环：按行星自转轴倾角构建环平面，前后半环分开绘制以正确遮挡 */
+function ringBasis(el, tiltDeg){
+  const t3 = elTrig(el);
+  // 轨道平面内的两个单位向量
+  const Px = {
+    x: t3.cw * t3.cO - t3.sw * t3.sO * t3.ci,
+    y: t3.sw * t3.si,
+    z: t3.cw * t3.sO + t3.sw * t3.cO * t3.ci
+  };
+  const Py = {
+    x: -t3.sw * t3.cO - t3.cw * t3.sO * t3.ci,
+    y: t3.cw * t3.si,
+    z: -t3.sw * t3.sO + t3.cw * t3.cO * t3.ci
+  };
+  // 轨道法向
+  const N = {
+    x: Px.y * Py.z - Px.z * Py.y,
+    y: Px.z * Py.x - Px.x * Py.z,
+    z: Px.x * Py.y - Px.y * Py.x
+  };
+  const ct = Math.cos(tiltDeg * D2R), st = Math.sin(tiltDeg * D2R);
+  return {
+    u: Px,
+    v: { x: Py.x * ct + N.x * st, y: Py.y * ct + N.y * st, z: Py.z * ct + N.z * st }
+  };
+}
+
+function drawRing(p, world, planetDepth, planetR, front){
+  const def = p.ring;
+  if (!def || !p.ringBasis) return;
+  const SEG = 64;
+  const kAt = CAM / Math.max(planetDepth, 60);
+  const unit = planetR / Math.max(SCALE * kAt, 0.001);  // 一个行星半径对应的世界单位
+  const b = p.ringBasis;
+
+  for (let bi = 0; bi < def.bands.length; bi++){
+    const band = def.bands[bi];
+    const rw = band.r * unit;
+    ctx.lineWidth = Math.max(0.8, band.w * planetR);
+    ctx.strokeStyle = "rgba(" + def.color + "," + (front ? band.a : band.a * 0.5).toFixed(3) + ")";
+    let prev = null;
+    for (let i = 0; i <= SEG; i++){
+      const a = (i / SEG) * Math.PI * 2;
+      const c = Math.cos(a), s = Math.sin(a);
+      const pt = project(
+        world.x + (b.u.x * c + b.v.x * s) * rw,
+        world.y + (b.u.y * c + b.v.y * s) * rw,
+        world.z + (b.u.z * c + b.v.z * s) * rw
+      );
+      if (prev){
+        const isFront = (prev.depth + pt.depth) / 2 < planetDepth;
+        if (isFront === front){
+          ctx.beginPath();
+          ctx.moveTo(prev.x, prev.y);
+          ctx.lineTo(pt.x, pt.y);
+          ctx.stroke();
+        }
+      }
+      prev = pt;
+    }
+  }
+}
+
+/* 自转姿态：赤道带、自转轴与表面标记，体现行星的自转方向与轴倾角 */
+function drawSpin(p, world, planetDepth, planetR){
+  if (planetR < 5) return;
+  const b = p.spinBasis;
+  if (!b) return;
+
+  const kAt = CAM / Math.max(planetDepth, 60);
+  const unit = planetR / Math.max(SCALE * kAt, 0.001);
+  const origin = project(world.x, world.y, world.z);
+  const pu = project(world.x + b.u.x * unit, world.y + b.u.y * unit, world.z + b.u.z * unit);
+  const pv = project(world.x + b.v.x * unit, world.y + b.v.y * unit, world.z + b.v.z * unit);
+  const du = { x: pu.x - origin.x, y: pu.y - origin.y };
+  const dv = { x: pv.x - origin.x, y: pv.y - origin.y };
+
+  // 赤道带
+  ctx.strokeStyle = "rgba(255,255,255,.15)";
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  for (let i = 0; i <= 40; i++){
+    const a = (i / 40) * Math.PI * 2;
+    const x = origin.x + du.x * Math.cos(a) + dv.x * Math.sin(a);
+    const y = origin.y + du.y * Math.cos(a) + dv.y * Math.sin(a);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // 自转轴（只画行星圆盘外侧，避免切开球面）
+  const N = {
+    x: b.u.y * b.v.z - b.u.z * b.v.y,
+    y: b.u.z * b.v.x - b.u.x * b.v.z,
+    z: b.u.x * b.v.y - b.u.y * b.v.x
+  };
+  ctx.strokeStyle = "rgba(180,205,255,.32)";
+  ctx.lineWidth = 0.9;
+  for (const sgn of [1, -1]){
+    const a1 = project(world.x + N.x * unit * 1.14 * sgn, world.y + N.y * unit * 1.14 * sgn, world.z + N.z * unit * 1.14 * sgn);
+    const a2 = project(world.x + N.x * unit * 1.72 * sgn, world.y + N.y * unit * 1.72 * sgn, world.z + N.z * unit * 1.72 * sgn);
+    ctx.beginPath();
+    ctx.moveTo(a1.x, a1.y);
+    ctx.lineTo(a2.x, a2.y);
+    ctx.stroke();
+  }
+
+  // 表面标记点：沿赤道移动，指示自转方向
+  const ang = p.spinPhase + p.spinRate * t;
+  const sw = {
+    x: world.x + (b.u.x * Math.cos(ang) + b.v.x * Math.sin(ang)) * unit * 0.85,
+    y: world.y + (b.u.y * Math.cos(ang) + b.v.y * Math.sin(ang)) * unit * 0.85,
+    z: world.z + (b.u.z * Math.cos(ang) + b.v.z * Math.sin(ang)) * unit * 0.85
+  };
+  const sp = project(sw.x, sw.y, sw.z);
+  const isFront = sp.depth < planetDepth;
+  ctx.fillStyle = isFront ? "rgba(0,0,0,.22)" : "rgba(0,0,0,.08)";
+  ctx.beginPath();
+  ctx.ellipse(sp.x, sp.y, planetR * 0.2, planetR * 0.15, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawMoonPath(hostWorld, basis, path, alpha){
+  if (!path) return;
+  ctx.strokeStyle = "rgba(150,176,220," + alpha + ")";
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  for (let i = 0; i < path.length; i++){
+    const p = path[i];
+    const pt = project(
+      hostWorld.x + basis.u.x * p.x + basis.v.x * p.y,
+      hostWorld.y + basis.u.y * p.x + basis.v.y * p.y,
+      hostWorld.z + basis.u.z * p.x + basis.v.z * p.y
+    );
+    if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
+  }
+  ctx.stroke();
+}
+
+function drawComet(c, sx, sy, r, sunSx, sunSy, rAU){
+  const dx = sx - sunSx, dy = sy - sunSy;
+  const len = Math.max(1, Math.hypot(dx, dy));
+  const nx = dx / len, ny = dy / len;
+  const tail = Math.min(230, 18 + 130 / Math.max(rAU, 0.32));
+
+  // 离子尾
+  const grad = ctx.createLinearGradient(sx, sy, sx + nx * tail, sy + ny * tail);
+  grad.addColorStop(0, "rgba(190,230,255,.62)");
+  grad.addColorStop(0.35, "rgba(160,205,255,.26)");
+  grad.addColorStop(1, "rgba(140,190,255,0)");
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = Math.max(2.5, r * 1.5);
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(sx + nx * tail, sy + ny * tail);
+  ctx.stroke();
+
+  // 尘埃尾（略微偏折）
+  const px = -ny, py = nx;
+  const grad2 = ctx.createLinearGradient(sx, sy, sx + nx * tail * 0.75 + px * tail * 0.16, sy + ny * tail * 0.75 + py * tail * 0.16);
+  grad2.addColorStop(0, "rgba(255,240,205,.45)");
+  grad2.addColorStop(1, "rgba(255,225,170,0)");
+  ctx.strokeStyle = grad2;
+  ctx.lineWidth = Math.max(2, r * 1.1);
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(sx + nx * tail * 0.75 + px * tail * 0.16, sy + ny * tail * 0.75 + py * tail * 0.16);
+  ctx.stroke();
+
+  // 彗发
+  const g2 = ctx.createRadialGradient(sx, sy, 0, sx, sy, Math.max(3.2, r * 3.2));
+  g2.addColorStop(0, "rgba(255,255,255,.95)");
+  g2.addColorStop(0.4, "rgba(200,232,255,.55)");
+  g2.addColorStop(1, "rgba(160,200,255,0)");
+  ctx.fillStyle = g2;
+  ctx.beginPath(); ctx.arc(sx, sy, Math.max(3.2, r * 3.2), 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath(); ctx.arc(sx, sy, Math.max(1.1, r * 0.8), 0, Math.PI * 2); ctx.fill();
+}
+
+/* ================= 渲染 ================= */
+const hitList = [];
+
+function render(){
+  updateCamera();
+  ctx.clearRect(0, 0, W, H);
+
+  drawStars();
+  drawBelt(ASTEROIDS, 0.45);
+
+  // 轨道
+  for (const p of PLANETS){
+    const hot = p.key === selectedId || p.key === hoveredId;
+    drawOrbit(p.path, hot ? "rgba(150,190,255," : "rgba(120,152,235,", hot);
+  }
+  for (const c of COMETS){
+    const hot = c.key === selectedId || c.key === hoveredId;
+    drawOrbit(c.path, hot ? "rgba(180,225,255," : "rgba(128,180,235,", hot);
+  }
+  drawBelt(KUIPER, 0.34);
+
+  const bodies = [];
+  const sunPt = project(0, 0, 0);
+  bodies.push({ id:"sun", kind:"sun", depth:sunPt.depth, sx:sunPt.x, sy:sunPt.y,
+                r: Math.max(2, sunRadiusWorld() * sunPt.k * SCALE) });
+
+  hitList.length = 0;
+
+  // 行星
+  const hostState = {};
+  for (const p of PLANETS){
+    const w = keplerWorld(p.el, t);
+    const pr = project(w.x, w.y, w.z);
+    const r = Math.max(1.7, p.worldR * pr.k * SCALE);
+    hostState[p.key] = { p, w, pr, r };
+    bodies.push({ id:p.key, kind:"planet", data:p, world:{ x:w.x, y:w.y, z:w.z, el:p.el },
+                  depth:pr.depth, sx:pr.x, sy:pr.y, r, rAU:w.rAU });
+    hitList.push({ id:p.key, sx:pr.x, sy:pr.y, r: Math.max(r, 9) });
+  }
+
+  // 卫星
+  for (const m of MOONS){
+    const hs = hostState[m.host];
+    if (!hs) continue;
+
+    // 开普勒椭圆：在宿主行星赤道平面内运行
+    const M = m.phase + m.rate * t;
+    let E = M;
+    for (let k = 0; k < 4; k++){
+      E = E - (E - m.e * Math.sin(E) - M) / (1 - m.e * Math.cos(E));
+    }
+    const bE = Math.sqrt(Math.max(0, 1 - m.e * m.e));
+    const xp = m.rWorld * (Math.cos(E) - m.e);
+    const yp = m.rWorld * bE * Math.sin(E);
+    const cA = Math.cos(m.argPeri), sA = Math.sin(m.argPeri);
+    const lx = xp * cA - yp * sA;
+    const ly = xp * sA + yp * cA;
+
+    const bas = hs.p.spinBasis;
+    const pr = project(
+      hs.w.x + bas.u.x * lx + bas.v.x * ly,
+      hs.w.y + bas.u.y * lx + bas.v.y * ly,
+      hs.w.z + bas.u.z * lx + bas.v.z * ly
+    );
+
+    const major = !m.minor;
+    const r = Math.max(major ? 0.9 : 0.55, m.worldR * pr.k * SCALE);
+    if (major && hs.r > 3.5) drawMoonPath(hs.w, bas, m.path, 0.3);
+    bodies.push({ id:"moon_" + m.en, kind:"moon", data:m, depth:pr.depth,
+                  sx:pr.x, sy:pr.y, r, alpha: major ? 1 : 0.6 });
+    hitList.push({ id:"moon_" + m.en, sx:pr.x, sy:pr.y, r: Math.max(r, major ? 7 : 4) });
+  }
+
+  // 彗星
+  for (const c of COMETS){
+    const w = keplerWorld(c.el, t);
+    const pr = project(w.x, w.y, w.z);
+    const r = Math.max(1.4, c.worldR * pr.k * SCALE);
+    bodies.push({ id:c.key, kind:"comet", data:c, depth:pr.depth, sx:pr.x, sy:pr.y, r, rAU:w.rAU });
+    hitList.push({ id:c.key, sx:pr.x, sy:pr.y, r: Math.max(r, 10) });
+  }
+
+  bodies.sort((a, b) => b.depth - a.depth);
+
+  for (const b of bodies){
+    if (b.kind === "sun"){
+      drawSun(b.sx, b.sy, b.r);
+    } else if (b.kind === "planet"){
+      if (b.data.ring) drawRing(b.data, b.world, b.depth, b.r, false);
+      drawPlanet(b.data.color, b.sx, b.sy, b.r);
+      drawSpin(b.data, b.world, b.depth, b.r);
+      if (b.data.ring) drawRing(b.data, b.world, b.depth, b.r, true);
+      if (b.data.dwarf){
+        ctx.strokeStyle = "rgba(200,210,235,.5)";
+        ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.arc(b.sx, b.sy, b.r + 4, 0, Math.PI * 2); ctx.stroke();
+      }
+    } else if (b.kind === "moon"){
+      if (b.data.minor && b.r < 2.5){
+        // 小卫星用纯色圆点，避免大量渐变带来的开销
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = b.data.color;
+        ctx.beginPath();
+        ctx.arc(b.sx, b.sy, Math.max(0.55, b.r), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      } else {
+        if (b.alpha < 1) ctx.globalAlpha = b.alpha;
+        drawPlanet(b.data.color, b.sx, b.sy, b.r);
+        ctx.globalAlpha = 1;
+      }
+    } else {
+      drawComet(b.data, b.sx, b.sy, b.r, sunPt.x, sunPt.y, b.rAU);
+    }
+
+    if (b.id === selectedId || b.id === hoveredId){
+      ctx.strokeStyle = b.id === selectedId ? "rgba(160,200,255,.9)" : "rgba(255,255,255,.55)";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(b.sx, b.sy, b.r + 7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // 标签：沿背离太阳的方向外推，避免与太阳和彼此重叠
+  ctx.font = "500 10.5px -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.shadowColor = "rgba(2,4,12,.9)";
+  ctx.shadowBlur = 6;
+
+  for (const b of bodies){
+    if (b.kind === "sun") continue;
+    const isSel = b.id === selectedId || b.id === hoveredId;
+    if (b.kind !== "planet" && !isSel) continue;
+
+    const dx = b.sx - sunPt.x, dy = b.sy - sunPt.y;
+    const dl = Math.hypot(dx, dy);
+    if (b.kind === "planet"){
+      if (b.r < 2.2 && !isSel && sizeMode !== "real") continue;
+      if (dl < 14 && !isSel) continue;      // 与日面完全重合时不显示标签
+    }
+    const lx = dl > 1 ? b.sx + (dx / dl) * (b.r + 11) : b.sx;
+    const ly = dl > 1 ? b.sy + (dy / dl) * (b.r + 11) : b.sy + b.r + 11;
+
+    ctx.fillStyle = isSel ? "rgba(232,236,255,.98)" : "rgba(178,192,228,.8)";
+    ctx.fillText(b.data.name, lx, ly);
+  }
+  ctx.shadowBlur = 0;
+
+  drawMeteors();
+}
+
+function drawMeteors(){
+  for (const m of meteors){
+    const k = 1 - m.life / m.max;
+    const tx = m.x - m.vx * 0.09;
+    const ty = m.y - m.vy * 0.09;
+    const g = ctx.createLinearGradient(m.x, m.y, tx, ty);
+    g.addColorStop(0, "rgba(255,255,255," + (0.85 * k).toFixed(3) + ")");
+    g.addColorStop(0.4, "rgba(190,215,255," + (0.35 * k).toFixed(3) + ")");
+    g.addColorStop(1, "rgba(150,190,255,0)");
+    ctx.strokeStyle = g;
+    ctx.lineWidth = m.w;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(m.x, m.y);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+  }
+}
+
+/* ================= 动画 ================= */
+let last = performance.now();
+function frame(now){
+  const dt = Math.min((now - last) / 1000, 0.066);
+  last = now;
+
+  if (!paused){
+    t += dt * speedFactor;
+    yaw += dt * 0.032;
+
+    meteorTimer -= dt;
+    if (meteorTimer <= 0){
+      spawnMeteor();
+      meteorTimer = 1.4 + Math.random() * 2.6;
+    }
+    for (let i = meteors.length - 1; i >= 0; i--){
+      const m = meteors[i];
+      m.x += m.vx * dt; m.y += m.vy * dt;
+      m.life += dt;
+      if (m.life > m.max) meteors.splice(i, 1);
+    }
+  }
+
+  render();
+  requestAnimationFrame(frame);
+}
+
+/* ================= 面板 ================= */
+const panel = document.getElementById("panel");
+const pUnit = document.getElementById("p-unit");
+const pName = document.getElementById("p-name");
+const pDesc = document.getElementById("p-desc");
+const pDot  = document.getElementById("p-dot");
+const pFacts = document.getElementById("p-facts");
+const legend = document.getElementById("legend");
+
+function showPanel(unit, name, color, desc, facts){
+  pUnit.textContent = unit;
+  pName.textContent = name;
+  pDot.style.background = color;
+  pDot.style.color = color;
+  pDesc.textContent = desc;
+  pFacts.innerHTML = "";
+  facts.forEach(f => {
+    const box = document.createElement("div");
+    const k = document.createElement("div"); k.className = "fk"; k.textContent = f[0];
+    const v = document.createElement("strong"); v.className = "fv"; v.textContent = f[1];
+    box.appendChild(k); box.appendChild(v);
+    pFacts.appendChild(box);
+  });
+  panel.classList.add("show");
+}
+
+function selectById(id){
+  selectedId = id;
+  legend.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.id === id));
+
+  if (id === "sun"){
+    showPanel("恒星档案 · SOL", SUN.name, SUN.color, SUN.desc, SUN.facts);
+    return;
+  }
+  const p = PLANETS.find(x => x.key === id);
+  if (p){
+    showPanel((p.dwarf ? "矮行星档案 · " : "行星档案 · ") + p.en, p.name, p.color, p.desc, p.facts);
+    return;
+  }
+  const m = MOONS.find(x => "moon_" + x.en === id);
+  if (m){
+    showPanel("卫星档案 · " + m.en, m.name, m.color, m.desc, m.facts);
+    return;
+  }
+  const c = COMETS.find(x => x.key === id);
+  if (c){
+    showPanel("彗星档案 · " + c.en, c.name, c.color, c.desc, c.facts);
+  }
+}
+
+function clearSelection(){
+  selectedId = null;
+  panel.classList.remove("show");
+  legend.querySelectorAll("button").forEach(b => b.classList.remove("active"));
+}
+
+/* 图例 */
+legend.innerHTML = "";
+PLANETS.forEach(p => {
+  const b = document.createElement("button");
+  b.dataset.id = p.key;
+  b.innerHTML = '<i style="background:' + p.color + ';box-shadow:0 0 8px ' + p.color + '"></i>' + p.en.toUpperCase();
+  b.addEventListener("click", () => selectById(p.key));
+  legend.appendChild(b);
+});
+
+/* ================= 交互 ================= */
+let dragging = false, moved = 0, lastX = 0, lastY = 0;
+const pointers = new Map();
+let pinchDist = 0;
+
+function hitTest(x, y){
+  let best = null, bestD = Infinity;
+  for (const h of hitList){
+    const d = Math.hypot(x - h.sx, y - h.sy);
+    if (d <= h.r + 6 && d < bestD){ best = h; bestD = d; }
+  }
+  return best ? best.id : null;
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 1){
+    dragging = true; moved = 0;
+    lastX = e.clientX; lastY = e.clientY;
+    canvas.classList.add("dragging");
+  } else if (pointers.size === 2){
+    const pts = [...pointers.values()];
+    pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+});
+
+canvas.addEventListener("pointermove", (e) => {
+  if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (pointers.size === 2){
+    const pts = [...pointers.values()];
+    const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    if (pinchDist > 0) zoom = Math.max(0.42, Math.min(3.2, zoom * (d / pinchDist)));
+    pinchDist = d;
+    return;
+  }
+
+  if (!dragging){
+    hoveredId = hitTest(e.clientX, e.clientY);
+    canvas.classList.toggle("hovering", !!hoveredId);
+    return;
+  }
+
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  moved += Math.abs(dx) + Math.abs(dy);
+
+  yaw += dx * 0.006;
+  tilt = Math.max(TILT_MIN, Math.min(TILT_MAX, tilt + dy * 0.004));
+});
+
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinchDist = 0;
+  if (pointers.size === 0){
+    if (dragging){
+      canvas.classList.remove("dragging");
+      if (moved < 6){
+        const id = hitTest(e.clientX, e.clientY);
+        if (id) selectById(id);
+        else if (Math.hypot(e.clientX - W / 2, e.clientY - H / 2) < sunRadiusWorld() * SCALE * 1.7 + 10) selectById("sun");
+        else clearSelection();
+      }
+    }
+    dragging = false;
+  }
+}
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", endPointer);
+
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  zoom = Math.max(0.42, Math.min(3.2, zoom * (e.deltaY > 0 ? 0.92 : 1.08)));
+}, { passive: false });
+
+const toggleBtn = document.getElementById("toggle");
+const speedBtn = document.getElementById("speed");
+const resetBtn = document.getElementById("reset");
+
+toggleBtn.addEventListener("click", () => {
+  paused = !paused;
+  toggleBtn.textContent = paused ? "播放" : "暂停";
+});
+
+speedBtn.addEventListener("click", () => {
+  speedFactor = speedFactor === 1 ? 2 : speedFactor === 2 ? 4 : 1;
+  speedBtn.textContent = "速度 ×" + speedFactor;
+});
+
+
+resetBtn.addEventListener("click", () => {
+  yaw = 0.72;
+  tilt = 26 * Math.PI / 180;
+  zoom = 1;
+});
+
+/* ================= 启动 ================= */
+resize();
+rebuildBodies();
+clearSelection();
+requestAnimationFrame(frame);
+</script>
+
+
+</body></html>

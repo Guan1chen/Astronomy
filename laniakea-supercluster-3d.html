@@ -1,0 +1,1547 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>拉尼亚凯亚超星系团 3D · 5.2 亿光年的引力流域</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; color: #e4f3ff; }
+  canvas { display: block; }
+
+  /* 电影感暗角 */
+  .vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(ellipse at center,
+      rgba(0,0,0,0) 46%,
+      rgba(3,12,20,0.44) 78%,
+      rgba(0,0,0,0.92) 100%);
+  }
+
+  /* 顶部文字 */
+  .hud { position: fixed; z-index: 6; pointer-events: none; text-shadow: 0 2px 16px rgba(0,0,0,.95); }
+  .hud.tl { top: 22px; left: 28px; }
+  .hud.tr { top: 24px; right: 28px; text-align: right; }
+  .hud h1 { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #eefaff; }
+  .hud .sub { margin-top: 6px; font-size: 12.5px; letter-spacing: .7px; opacity: .78; color: #a8cfe0; }
+  .hud .hint { font-size: 11.5px; letter-spacing: .55px; opacity: .60; line-height: 1.72; color: #97bed2; }
+
+  /* 顶部中央：引力流读数 */
+  .flow-badge {
+    position: fixed; top: 26px; left: 50%; z-index: 8;
+    transform: translate(-50%, -12px) scale(.96);
+    width: 286px; padding: 10px 16px 12px;
+    border: 1px solid rgba(255,196,120,.42);
+    border-radius: 14px;
+    background: rgba(30,20,8,.78);
+    color: #ffe6c4; font-size: 11px; letter-spacing: .14em;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 0 34px rgba(255,160,70,.20);
+    opacity: 0; pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .flow-badge.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .flow-badge .fb-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .flow-badge .fb-now { font-size: 13.5px; font-weight: 600; letter-spacing: .05em; color: #fff3e0; }
+  .flow-badge .fb-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #ffb46a;
+    box-shadow: 0 0 12px #ff9a4a; display: inline-block; margin-right: 7px;
+    animation: fbPulse .9s ease-in-out infinite alternate;
+  }
+  @keyframes fbPulse { from { opacity: .45; transform: scale(.8); } to { opacity: 1; transform: scale(1.3); } }
+  .flow-badge .fb-track {
+    margin-top: 8px; height: 3px; border-radius: 3px;
+    background: rgba(255,190,130,.18); overflow: hidden;
+  }
+  .flow-badge .fb-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #ff8a3a, #ffd9a0);
+    box-shadow: 0 0 10px rgba(255,170,90,.8);
+  }
+
+  /* 左下角控制台：20 个操作键，两行十列 */
+  .controls {
+    position: fixed; left: 24px; bottom: 22px; z-index: 30;
+    display: grid; grid-template-columns: repeat(10, minmax(0, 1fr));
+    gap: 6px; width: min(880px, calc(100vw - 420px));
+  }
+  button.ctl {
+    appearance: none; padding: 8px 4px 7px; border-radius: 10px;
+    border: 1px solid rgba(90,190,210,.22);
+    background: rgba(8,22,30,.72);
+    color: #d5eef7; font-size: 10.5px; letter-spacing: .04em;
+    cursor: pointer; backdrop-filter: blur(10px);
+    transition: all .22s ease; font-family: inherit;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    white-space: nowrap;
+  }
+  button.ctl:hover {
+    border-color: rgba(120,230,240,.6);
+    background: rgba(16,52,64,.88);
+    box-shadow: 0 0 20px rgba(70,190,210,.22);
+  }
+  button.ctl.on {
+    border-color: rgba(140,240,240,.7);
+    background: rgba(24,74,86,.55);
+    color: #f0ffff;
+  }
+  button.ctl kbd {
+    padding: 0 5px; border-radius: 4px;
+    border: 1px solid rgba(130,220,230,.24);
+    background: rgba(170,235,245,.06);
+    font-size: 8.5px; letter-spacing: 0; color: #8fc8d8;
+    font-family: inherit; line-height: 1.35;
+  }
+  button.ctl.on kbd { color: #c8f4ff; border-color: rgba(150,235,245,.4); }
+
+  /* 右下角档案面板 */
+  .panel {
+    position: fixed; right: 24px; bottom: 22px; z-index: 30;
+    width: 352px; max-width: calc(100vw - 52px);
+    padding: 18px 22px 20px;
+    border: 1px solid rgba(90,190,210,.24);
+    border-radius: 16px;
+    background: linear-gradient(160deg, rgba(8,24,32,.95), rgba(2,8,12,.92));
+    backdrop-filter: blur(14px);
+    box-shadow: 0 22px 60px rgba(0,0,0,.62);
+    opacity: 0; transform: translateY(18px); pointer-events: none;
+    transition: opacity .4s ease, transform .45s cubic-bezier(.2,.8,.2,1);
+  }
+  .panel.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  .panel .eyebrow { font-size: 10px; letter-spacing: .24em; color: #6fc0cf; text-transform: uppercase; }
+  .panel h2 { margin-top: 8px; font-size: 20px; font-weight: 600; letter-spacing: .05em; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 12px currentColor; flex: none; }
+  .panel p { margin-top: 11px; font-size: 12.5px; line-height: 1.78; color: #d4e8f0; }
+  .panel .close {
+    position: absolute; top: 10px; right: 12px; cursor: pointer;
+    width: 22px; height: 22px; line-height: 22px; text-align: center;
+    color: #6fc0cf; font-size: 16px; border-radius: 50%;
+    transition: all .2s ease;
+  }
+  .panel .close:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .facts {
+    margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px;
+    padding-top: 12px; border-top: 1px solid rgba(90,190,210,.16);
+  }
+  .facts .fk { font-size: 10px; letter-spacing: .1em; color: #6fc0cf; }
+  .facts .fv { display: block; margin-top: 4px; font-size: 12px; font-weight: 500; color: #eefaff; }
+
+  /* 左下角比例提示 */
+  .scale-note {
+    position: fixed; left: 26px; bottom: 114px; z-index: 6;
+    font-size: 10.5px; letter-spacing: .1em; color: #6f96a8; opacity: .72;
+    pointer-events: none; text-shadow: 0 1px 8px #000;
+  }
+
+  /* 加载 */
+  .loader {
+    position: fixed; inset: 0; z-index: 20; display: flex;
+    align-items: center; justify-content: center;
+    background: #000; color: #8fd0e0; font-size: 15px; letter-spacing: 4px;
+    transition: opacity .8s ease;
+  }
+  .loader.hide { opacity: 0; pointer-events: none; }
+
+  @media (max-width: 1320px) {
+    .hud.tr { display: none; }
+    .controls { width: calc(100vw - 410px); }
+    .scale-note { display: none; }
+    .flow-badge { top: 96px; }
+  }
+  @media (max-width: 980px) {
+    .controls { width: calc(100vw - 410px); grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  }
+  @media (max-width: 760px) {
+    .hud.tl h1 { font-size: 17px; }
+    .hud.tl .sub:nth-child(3) { display: none; }
+    .panel { left: 12px; right: 12px; bottom: 12px; width: auto; }
+    .controls { left: 12px; right: 12px; bottom: 12px; width: auto; grid-template-columns: repeat(5, minmax(0, 1fr)); opacity: .96; }
+    .scale-note { display: none; }
+    .flow-badge { top: 84px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="vignette"></div>
+
+<div class="hud tl">
+  <h1>拉尼亚凯亚 · 我们所在的超星系团</h1>
+  <div class="sub">LANIAKEA SUPERCLUSTER · 直径约 5.2 亿光年 · 约 10 万个星系 · 4 大分支汇向巨引源</div>
+  <div class="sub" style="opacity:.45">※ 星系团距离按实测值换算；成员星系数量与分布为示意抽样，纤维与流域边界为推算示意</div>
+</div>
+
+<div class="hud tr">
+  <div class="hint">拖拽旋转 · 滚轮缩放 · 点击节点</div>
+  <div class="hint" style="opacity:.45">␣ 暂停 · S 速度 · V 视角 · L 标签 · B 边界</div>
+  <div class="hint" style="opacity:.45">F 引力流 · G 巨引源 · W 宇宙网 · C 成员星系</div>
+  <div class="hint" style="opacity:.45">K 室女 · Y 长蛇-半人马 · J 孔雀-印第安 · Q 矩尺</div>
+  <div class="hint" style="opacity:.45">Z 本星系群 · X 邻域超团 · H 暗物质 · E 尺度</div>
+  <div class="hint" style="opacity:.45">T 宇宙时间 · I 档案 · R 重置</div>
+</div>
+
+<div class="flow-badge" id="flow-badge">
+  <div class="fb-row">
+    <span><span class="fb-dot"></span><span id="fb-label">引力流 · 本星系群</span></span>
+    <span class="fb-now" id="fb-now">630 km/s</span>
+  </div>
+  <div class="fb-track"><div class="fb-fill" id="fb-fill"></div></div>
+</div>
+
+<div class="controls" id="controls">
+  <button class="ctl" id="btn-pause">暂停<kbd>␣</kbd></button>
+  <button class="ctl" id="btn-speed">速度 ×1<kbd>S</kbd></button>
+  <button class="ctl" id="btn-view">自由视角<kbd>V</kbd></button>
+  <button class="ctl on" id="btn-labels">标签<kbd>L</kbd></button>
+  <button class="ctl" id="btn-boundary">流域边界<kbd>B</kbd></button>
+  <button class="ctl" id="btn-flow">引力流<kbd>F</kbd></button>
+  <button class="ctl" id="btn-ga">巨引源<kbd>G</kbd></button>
+  <button class="ctl on" id="btn-web">宇宙网<kbd>W</kbd></button>
+  <button class="ctl on" id="btn-members">成员星系<kbd>C</kbd></button>
+  <button class="ctl" id="btn-virgo">室女超团<kbd>K</kbd></button>
+  <button class="ctl" id="btn-hydra">长蛇-半人马<kbd>Y</kbd></button>
+  <button class="ctl" id="btn-pavo">孔雀-印第安<kbd>J</kbd></button>
+  <button class="ctl" id="btn-norma">矩尺座<kbd>Q</kbd></button>
+  <button class="ctl" id="btn-local">本星系群<kbd>Z</kbd></button>
+  <button class="ctl" id="btn-neighbor">邻域超团<kbd>X</kbd></button>
+  <button class="ctl" id="btn-halo">暗物质晕<kbd>H</kbd></button>
+  <button class="ctl" id="btn-scale">尺度环<kbd>E</kbd></button>
+  <button class="ctl" id="btn-time">宇宙时间<kbd>T</kbd></button>
+  <button class="ctl" id="btn-info">团档案<kbd>I</kbd></button>
+  <button class="ctl" id="btn-reset">重置视角<kbd>R</kbd></button>
+</div>
+
+<div class="scale-note">场景比例：1 单位 ≈ 1,000 万光年 · 相机自动巡航中</div>
+
+<aside class="panel" id="panel">
+  <span class="close" id="panel-close">×</span>
+  <div class="eyebrow" id="p-unit">结构档案</div>
+  <h2><span class="dot" id="p-dot"></span><span id="p-name"></span></h2>
+  <p id="p-desc"></p>
+  <div class="facts" id="p-facts"></div>
+</aside>
+
+<div class="loader" id="loader">正在重建拉尼亚凯亚的星系流…</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* =========================================================
+   拉尼亚凯亚超星系团 3D — 交互版
+   - 场景比例：1 单位 ≈ 1,000 万光年（10 Mly）
+   - 结构位置由银道坐标 (l, b) 与距离换算为三维坐标
+   - 超团直径约 5.2 亿光年（160 Mpc）≈ 52 场景单位
+   - 成员星系为示意抽样，单个星系显示尺寸远大于真实值
+   - 20 个操作键（␣ S V L B F G W C K Y J Q Z X H E T I R）
+   ========================================================= */
+
+/* ---------- 比例与坐标 ---------- */
+/* MLY = 0.1 场景单位 / 百万光年 */
+const MLY = 0.1;
+const DEG = Math.PI / 180;
+
+function posLB(lDeg, bDeg, distMly) {
+  const l = lDeg * DEG, b = bDeg * DEG;
+  const d = distMly * MLY;
+  return new THREE.Vector3(
+    d * Math.cos(b) * Math.cos(l),
+    d * Math.sin(b),
+    d * Math.cos(b) * Math.sin(l)
+  );
+}
+
+/* 由三维方向 + 距离得到位置（用于示意方向，外部结构用） */
+/* ---------- 结构数据：三大锚定坐标 ---------- */
+/* 主要节点用银道坐标 (l, b, d) 精确换算，外部超团用方向 + 距离示意 */
+const ANCHORS = [
+  { id:'lg', name:'本星系群', short:'本星系群', en:'Local Group', kind:'星系群 · 我们的家',
+    color:'#9fe8ff', group:'local', l:0, b:0, d:0, R:1.15, mode:'group', major:true,
+    desc:'本星系群由银河系、仙女座星系和 80 多个矮星系组成，直径约 1,000 万光年。它位于拉尼亚凯亚的最外缘，处在室女超星系团的外围，以约 630 公里/秒的速度朝巨引源方向流动——这个速度里既有本星系群自身的本动，也叠加了整条引力流域的漂移。',
+    facts:[['成员','80+ 个星系'],['直径','约 1,000 万光年'],['本动速度','约 630 km/s'],['所在分支','室女超星系团'],['距室女团','约 5,400 万光年']] },
+
+  { id:'mw', name:'银河系', short:'银河系', en:'Milky Way', kind:'棒旋星系 · SBbc',
+    color:'#cfe6ff', group:'local', l:0, b:0, d:0, R:0.42, mode:'galaxy', major:true,
+    desc:'银河系是拉尼亚凯亚中约 10 万个星系里普通的一员，盘面直径约 10 万光年。太阳位于距银心约 2.6 万光年的猎户臂内侧，携带着整个太阳系以约 220 公里/秒绕银心公转，同时随本星系群一起朝巨引源方向奔流。',
+    facts:[['类型','SBbc 棒旋'],['盘面直径','约 10 万光年'],['恒星','1,000–4,000 亿'],['太阳距银心','2.6 万光年'],['绕银速度','约 220 km/s']] },
+
+  { id:'virgo', name:'室女座星系团', short:'室女座团', en:'Virgo Cluster', kind:'富星系团 · 室女超团核心',
+    color:'#a8d8ff', group:'virgo', l:283.8, b:74.5, d:53.8, R:2.55, mode:'cluster', major:true,
+    desc:'室女座星系团距地约 5,400 万光年，包含 1,300 多个成员星系，核心是巨椭圆星系 M87。它是室女超星系团的引力中心，也是拉尼亚凯亚中离我们最近的节点。本星系群位于它的外围，被它牵引着缓慢靠近，但宇宙膨胀最终会让两者分开。',
+    facts:[['距地','约 5,400 万光年'],['成员','1,300+ 个星系'],['核心','M87'],['直径','约 1,500 万光年'],['质量','约 1.2×10¹⁵ M☉']] },
+
+  { id:'fornax', name:'天炉座星系团', short:'天炉座团', en:'Fornax Cluster', kind:'富星系团 · 南天超团',
+    color:'#9fd8e8', group:'virgo', l:236.7, b:-53.6, d:62, R:1.45, mode:'cluster',
+    desc:'天炉座星系团距地约 6,200 万光年，是南天最富的星系团之一，属于南天超星系团。它与室女座星系团一起，构成拉尼亚凯亚内离我们最近的两个引力节点，中间由一条稀薄的星系纤维相连。',
+    facts:[['距地','约 6,200 万光年'],['成员','约 340 个星系'],['核心','NGC 1399'],['所属','南天超星系团'],['直径','约 600 万光年']] },
+
+  { id:'hydra', name:'长蛇座星系团', short:'长蛇座团', en:'Hydra Cluster · A1060', kind:'富星系团 · 长蛇-半人马超团',
+    color:'#8fd0ff', group:'hydra', l:269.6, b:26.5, d:158, R:1.75, mode:'cluster', major:true,
+    desc:'长蛇座星系团（Abell 1060）距地约 1.58 亿光年，是长蛇-半人马超星系团的主要成员，拥有大量螺旋星系和一个致密的核心。它与半人马座星系团一起构成拉尼亚凯亚中段最大的质量集中。',
+    facts:[['距地','约 1.58 亿光年'],['成员','约 150 个星系'],['核心','NGC 3311'],['所属','长蛇-半人马超团'],['直径','约 800 万光年']] },
+
+  { id:'centaurus', name:'半人马座星系团', short:'半人马座团', en:'Centaurus Cluster · A3526', kind:'富星系团 · 引力通道节点',
+    color:'#ffd09a', group:'hydra', l:302.4, b:21.6, d:159, R:2.0, mode:'cluster', major:true,
+    desc:'半人马座星系团距地约 1.6 亿光年，核心是巨型椭圆星系 NGC 4696。它位于通往巨引源的引力通道上，是“半人马座纤维”最密集的节点，也是本星系群运动方向上最重要的质量来源之一。',
+    facts:[['距地','约 1.6 亿光年'],['成员','约 250 个星系'],['核心','NGC 4696'],['位置','半人马座纤维'],['质量','约 5×10¹⁴ M☉']] },
+
+  { id:'pavo', name:'孔雀-印第安超星系团', short:'孔雀-印第安', en:'Pavo-Indus Supercluster', kind:'超星系团 · 南侧分支',
+    color:'#b8e0ff', group:'pavo', l:337, b:-27, d:235, R:2.5, mode:'super',
+    desc:'孔雀-印第安超星系团是拉尼亚凯亚四大分支之一，位于南天，距地约 2.3–2.5 亿光年。它由孔雀座、印第安座与望远镜座一带的星系团和纤维组成，从南侧汇入矩尺座方向的巨引源，是那条“南侧回旋”的来路。',
+    facts:[['距地','约 2.3 亿光年'],['分支','拉尼亚凯亚四大分支之一'],['主要团','A3742 · A3695'],['方向','南天 · 孔雀座'],['流向','汇入巨引源']] },
+
+  { id:'norma', name:'矩尺座星系团（巨引源）', short:'矩尺座团 · 巨引源', en:'Norma Cluster · Great Attractor', kind:'富星系团 · 引力焦点',
+    color:'#ffb066', group:'norma', l:325.3, b:-7.2, d:220, R:2.25, mode:'cluster', major:true,
+    desc:'矩尺座星系团藏在我们银河系盘面的后方，被浓密的尘埃与恒星遮挡，直到 1990 年代才在 X 射线与红外波段被确认为一个巨大的质量集中。它距地约 2 亿光年，是整条拉尼亚凯亚引力流域的焦点——巨引源所在，包括银河系在内的数万个星系都在朝这个方向流动。',
+    facts:[['距地','约 2 亿光年'],['成员','约 600 个星系'],['核心','ESO 137-006'],['角色','巨引源所在'],['遮蔽','被银盘尘埃遮挡'],['流域焦点','拉尼亚凯亚中心']] },
+
+  { id:'shapley', name:'沙普利超星系团', short:'沙普利超团', en:'Shapley Supercluster', kind:'超星系团 · 邻域最强引力源',
+    color:'#ffc98a', group:'neighbor', dir:[0.675, 0.139, -0.723], d:650, R:5.2, mode:'super',
+    desc:'沙普利超星系团是本地宇宙中最大的质量集中，距地约 6.5 亿光年，位于拉尼亚凯亚之外。它对拉尼亚凯亚整体施加强大牵引，使我们的超星系团并非完全孤立——整条流域仍在朝沙普利方向缓慢流动。',
+    facts:[['距地','约 6.5 亿光年'],['成员','8,000+ 个星系'],['规模','本地宇宙最大超团'],['关系','拉尼亚凯亚的邻居与牵引者']] },
+
+  { id:'coma', name:'后发座星系团', short:'后发座团', en:'Coma Cluster', kind:'富星系团 · 后发超团',
+    color:'#c8dcff', group:'neighbor', l:87, b:8, d:321, R:3.6, mode:'cluster',
+    desc:'后发座星系团距地约 3.2 亿光年，是 1933 年兹威基首次发现“暗物质”证据的地方——成员星系的运动速度太快，仅靠可见质量无法束缚住它们。它位于拉尼亚凯亚之外，是后发超星系团的核心。',
+    facts:[['距地','约 3.2 亿光年'],['成员','1,000+ 个星系'],['著名','暗物质的最早证据'],['所属','后发超星系团']] },
+
+  { id:'perseus', name:'英仙-双鱼超星系团', short:'英仙-双鱼', en:'Perseus-Pisces Supercluster', kind:'超星系团 · 相邻流域',
+    color:'#b0d4ff', group:'neighbor', l:137, b:-10, d:250, R:4.4, mode:'super',
+    desc:'英仙-双鱼超星系团距地约 2.5 亿光年，是北天一条巨大的星系纤维，与拉尼亚凯亚相邻却属于独立的引力流域。两者之间隔着一片星系稀少的区域，是两条流域的分水岭。',
+    facts:[['距地','约 2.5 亿光年'],['形态','线状超星系团'],['核心','英仙座团 A426'],['关系','拉尼亚凯亚的相邻流域']] },
+
+  { id:'hercules', name:'武仙座超星系团', short:'武仙座超团', en:'Hercules Supercluster', kind:'超星系团 · 远景结构',
+    color:'#a8c8f0', group:'neighbor', l:44, b:45, d:500, R:4.2, mode:'super',
+    desc:'武仙座超星系团距地约 5 亿光年，是北天高银纬方向的一片巨大星系聚集。它位于拉尼亚凯亚流域之外，与沙普利、后发一起构成本地宇宙更大尺度的“邻居网络”。',
+    facts:[['距地','约 5 亿光年'],['方向','北天高银纬'],['规模','大型超星系团'],['关系','流域之外']] },
+
+  { id:'repeller', name:'偶极排斥源', short:'偶极排斥源', en:'Dipole Repeller', kind:'宇宙空洞 · 净运动的另一端',
+    color:'#6f88a8', group:'neighbor', dir:[-0.105, -0.743, -0.995], d:700, R:4.8, mode:'void',
+    desc:'偶极排斥源位于我们运动方向的正反侧，距地约 7 亿光年，是一个星系极其稀少的大尺度空洞。它本身几乎没有质量，却因“缺少吸引”而等效地把我们推开——它与沙普利超团一起，塑造了本星系群最终的净运动方向。',
+    facts:[['距地','约 7 亿光年'],['性质','低密度空洞'],['作用','等效排斥'],['共同塑造','本星系群净运动']] }
+];
+
+/* 巨引源焦点（G 键）与总览档案（I 键） */
+const GA_INFO = {
+  id:'ga', name:'巨引源 · Great Attractor', en:'Great Attractor', kind:'引力焦点 · 拉尼亚凯亚核心',
+  color:'#ff9a4a', mode:'focus',
+  desc:'巨引源并不是一个天体，而是一个被尘埃遮住的巨大质量集中区域，位于矩尺座方向、距地约 2 亿光年处，核心是矩尺座星系团。它以数百公里每秒的速度牵引着数万个星系，包括我们的本星系群。2014 年，Tully 与同事正是通过测量这些星系的“本动速度”，把汇向这里的流域圈成了一个整体，并命名为拉尼亚凯亚。',
+  facts:[['方向','矩尺座 / 半人马座'],['距地','约 2 亿光年'],['核心','矩尺座星系团 A3627'],['本星系群速度','约 630 km/s'],['定义','速度流域的汇聚点'],['发现','Tully 等 · 2014']]
+};
+
+const LANIAKEA_INFO = {
+  id:'laniakea', name:'拉尼亚凯亚超星系团', en:'Laniakea Supercluster', kind:'超星系团 · 总览',
+  color:'#7fe0e8', mode:'overview',
+  desc:'拉尼亚凯亚是包含银河系在内的超星系团，直径约 5.2 亿光年，成员星系约 10 万个，总质量约 10¹⁷ 个太阳质量。“Laniakea”来自夏威夷语：lani（天空）与 akea（广阔、不可测量），意为“无垠的天堂”。2014 年，Tully 团队用星系本动速度的“流域”方法定义了它的边界：只要一个星系的运动最终汇向巨引源，它就属于拉尼亚凯亚。它由室女超星系团、长蛇-半人马超星系团、孔雀-印第安超星系团与矩尺座团核心四大部分组成，边界之外是沙普利、英仙-双鱼等相邻流域。',
+  facts:[['直径','约 5.2 亿光年'],['成员','约 10 万个星系'],['总质量','约 10¹⁷ M☉'],['中心','巨引源 / 矩尺座团'],['分支','4 大超团系统'],['命名','2014 · Tully 等'],['夏威夷语义','无垠的天堂'],['邻居','沙普利 · 英仙-双鱼']]
+};
+
+/* ---------- 坐标计算 ---------- */
+ANCHORS.forEach(a => {
+  if (a.dir) a.pos = new THREE.Vector3(...a.dir).normalize().multiplyScalar(a.d * MLY);
+  else a.pos = posLB(a.l, a.b, a.d);
+});
+const A = new Map(ANCHORS.map(a => [a.id, a]));
+/* 本星系群在原点；银河系微偏移，便于单独拾取 */
+A.get('mw').pos = A.get('lg').pos.clone().add(new THREE.Vector3(0.34, 0.10, -0.20));
+const GA_POS = A.get('norma').pos.clone();
+const INFO = new Map(ANCHORS.map(a => [a.id, a]));
+INFO.set('ga', GA_INFO);
+INFO.set('laniakea', LANIAKEA_INFO);
+
+/* ---------- 场景基础 ---------- */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x01050a);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.02, 4000);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.075;
+controls.rotateSpeed = 0.6;
+controls.minDistance = 0.25;
+controls.maxDistance = 260;
+controls.enabled = false;
+/* ---------- 程序化贴图 ---------- */
+function makeCanvas(w, h = w) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return c;
+}
+
+function glowTexture() {
+  const S = 256, c = makeCanvas(S), x = c.getContext('2d');
+  const g = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  g.addColorStop(0.00, 'rgba(255,255,255,1)');
+  g.addColorStop(0.14, 'rgba(255,255,255,0.85)');
+  g.addColorStop(0.38, 'rgba(255,255,255,0.28)');
+  g.addColorStop(0.70, 'rgba(255,255,255,0.06)');
+  g.addColorStop(1.00, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, S, S);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const GLOW_TEX = glowTexture();
+
+function dotTexture() {
+  const S = 64, c = makeCanvas(S), x = c.getContext('2d');
+  const g = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.32, 'rgba(255,255,255,0.62)');
+  g.addColorStop(0.72, 'rgba(255,255,255,0.12)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, S, S);
+  return new THREE.CanvasTexture(c);
+}
+const DOT_TEX = dotTexture();
+
+/* 正面旋涡星系贴图（银河系特写用） */
+function spiralTexture(arms = 2) {
+  const S = 256, c = makeCanvas(S), x = c.getContext('2d');
+  const cx = S / 2, cy = S / 2;
+  const core = x.createRadialGradient(cx, cy, 0, cx, cy, S * 0.30);
+  core.addColorStop(0.00, 'rgba(255,244,222,0.98)');
+  core.addColorStop(0.22, 'rgba(255,226,180,0.52)');
+  core.addColorStop(0.60, 'rgba(190,215,255,0.14)');
+  core.addColorStop(1.00, 'rgba(150,190,255,0)');
+  x.fillStyle = core; x.fillRect(0, 0, S, S);
+
+  for (let k = 0; k < arms; k++) {
+    const base = (k / arms) * Math.PI * 2;
+    for (let i = 0; i < 900; i++) {
+      const t = Math.pow(Math.random(), 0.55);
+      const r = (0.08 + t * 0.86) * (S * 0.5);
+      const th = base + Math.log((r / (S * 0.06)) + 1) * 1.55 + randn() * 0.10;
+      const px = cx + Math.cos(th) * r, py = cy + Math.sin(th) * r;
+      const warm = Math.random() < 0.10;
+      x.fillStyle = warm
+        ? `rgba(255,190,210,${0.30 + Math.random() * 0.35})`
+        : `rgba(${190 + Math.random() * 60 | 0},${215 + Math.random() * 40 | 0},255,${0.10 + Math.random() * 0.32})`;
+      x.beginPath(); x.arc(px, py, 0.6 + Math.random() * 1.5, 0, Math.PI * 2); x.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const SPIRAL_TEX = spiralTexture(2);
+
+/* 文字标签 */
+function makeLabel(text, color, dim = false) {
+  const c = document.createElement('canvas');
+  const x = c.getContext('2d');
+  const font = `bold ${dim ? 24 : 30}px "Microsoft YaHei","PingFang SC","Segoe UI",sans-serif`;
+  x.font = font;
+  const pad = 18, h = dim ? 48 : 56;
+  const w = Math.ceil(x.measureText(text).width) + pad * 2;
+  c.width = w; c.height = h;
+  x.font = font; x.textBaseline = 'middle';
+  const r = 10;
+  x.fillStyle = dim ? 'rgba(4,14,20,0.50)' : 'rgba(4,14,20,0.68)';
+  x.beginPath();
+  x.moveTo(r, 0); x.lineTo(w - r, 0); x.quadraticCurveTo(w, 0, w, r);
+  x.lineTo(w, h - r); x.quadraticCurveTo(w, h, w - r, h);
+  x.lineTo(r, h); x.quadraticCurveTo(0, h, 0, h - r);
+  x.lineTo(0, r); x.quadraticCurveTo(0, 0, r, 0);
+  x.closePath(); x.fill();
+  x.strokeStyle = color; x.globalAlpha = 0.42; x.lineWidth = 1; x.stroke();
+  x.globalAlpha = 1;
+  x.fillStyle = color; x.fillText(text, pad, h / 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.minFilter = THREE.LinearFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthTest: false, depthWrite: false
+  }));
+  sp.renderOrder = 999;
+  sp.userData.aspect = w / h;
+  return sp;
+}
+
+function randn() {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+
+/* ---------- 星系群几何：按结构类型生成成员星系点云 ---------- */
+const MEMBER_COUNT = { cluster: 3100, super: 4600, group: 1150, galaxy: 900, void: 640 };
+
+function memberGeometry(a) {
+  const n = MEMBER_COUNT[a.mode] || 2200;
+  const R = a.R;
+  const P = [], C = [], S = [];
+  const col = new THREE.Color();
+  /* 超团沿一条主轴拉长，形成纤维状外观 */
+  const axis = new THREE.Vector3(randn(), randn() * 0.55, randn()).normalize();
+  const stretch = a.mode === 'super' ? 1.9 : a.mode === 'void' ? 1.4 : 1.12;
+  const flat = a.mode === 'super' ? 0.62 : 0.78;
+
+  for (let i = 0; i < n; i++) {
+    const pow = a.mode === 'void' ? 0.9 : 0.55;
+    const r = R * (0.10 + 0.90 * Math.pow(Math.random(), pow));
+    const u = Math.random(), v = Math.random();
+    const th = 2 * Math.PI * u, ph = Math.acos(2 * v - 1);
+    const p = new THREE.Vector3(
+      r * Math.sin(ph) * Math.cos(th),
+      r * Math.cos(ph) * flat,
+      r * Math.sin(ph) * Math.sin(th)
+    );
+    p.addScaledVector(axis, p.dot(axis) * (stretch - 1));
+
+    const t = Math.min(1, p.length() / (R * stretch));
+    if (a.mode === 'void') {
+      col.setHSL(0.56, 0.16, 0.26 + Math.random() * 0.16);
+      S.push(0.35 + Math.random() * 0.5);
+    } else if (t < 0.18) {
+      col.setHSL(0.105 + Math.random() * 0.03, 0.55, 0.86 - t * 0.5);
+      S.push(0.9 + Math.random() * 0.9);
+    } else if (Math.random() < 0.16) {
+      col.setHSL(0.09 + Math.random() * 0.04, 0.42, 0.66 + Math.random() * 0.2);
+      S.push(0.55 + Math.random() * 0.7);
+    } else {
+      col.setHSL(0.575 + Math.random() * 0.06, 0.42, 0.52 + Math.random() * 0.28);
+      S.push(0.4 + Math.random() * 0.8);
+    }
+    P.push(p.x, p.y, p.z); C.push(col.r, col.g, col.b);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  geo.setAttribute('aColor', new THREE.Float32BufferAttribute(C, 3));
+  geo.setAttribute('aSize', new THREE.Float32BufferAttribute(S, 1));
+  return geo;
+}
+
+/* 带尺寸属性的点材质（让不同亮度的星系有大小差异） */
+function memberMaterial(size, opacity = 0.85) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uSize: { value: size * Math.min(devicePixelRatio, 2) },
+      uOpacity: { value: opacity }
+    },
+    vertexShader: `
+      uniform float uSize;
+      attribute vec3 aColor;
+      attribute float aSize;
+      varying vec3 vColor;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float d = max(-mv.z, 0.05);
+        gl_PointSize = clamp(aSize * uSize * (380.0 / d), 0.7, 10.0);
+        vColor = aColor;
+      }
+    `,
+    fragmentShader: `
+      uniform float uOpacity;
+      varying vec3 vColor;
+      void main() {
+        vec2 c = gl_PointCoord - vec2(0.5);
+        float d2 = dot(c, c);
+        if (d2 > 0.25) discard;
+        float al = smoothstep(0.25, 0.0, d2);
+        gl_FragColor = vec4(vColor, al * uOpacity);
+      }
+    `,
+    vertexColors: false,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+}
+
+/* ---------- 实例化各结构节点 ---------- */
+const pickables = [];
+const labelEntries = [];
+const nodes = new Map();
+
+function buildAnchor(a) {
+  const g = new THREE.Group();
+  g.position.copy(a.pos);
+  scene.add(g);
+
+  const geo = memberGeometry(a);
+  const mat = memberMaterial(0.16, a.mode === 'void' ? 0.35 : 0.95);
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  pts.renderOrder = 3;
+  g.add(pts);
+
+  /* 核心柔光 */
+  const core = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: GLOW_TEX, color: new THREE.Color(a.color), transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true,
+    opacity: a.mode === 'void' ? 0.10 : 0.52
+  }));
+  core.scale.setScalar(a.R * 1.35);
+  g.add(core);
+
+  /* 外围弥散光 */
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: GLOW_TEX, color: new THREE.Color(a.color), transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true,
+    opacity: a.mode === 'void' ? 0.05 : 0.20
+  }));
+  halo.scale.setScalar(a.R * 2.9);
+  g.add(halo);
+
+  /* 银河系：额外加一片正面盘 */
+  if (a.id === 'mw') {
+    const disk = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.05, 1.05),
+      new THREE.MeshBasicMaterial({
+        map: SPIRAL_TEX, color: new THREE.Color('#dfeeff'), transparent: true,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+        opacity: 0.95
+      })
+    );
+    disk.rotation.x = -Math.PI / 2;
+    disk.rotation.z = Math.PI * 0.18;
+    disk.renderOrder = 4;
+    g.add(disk);
+    a.disk = disk;
+  }
+
+  /* 拾取球 */
+  const pick = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 12, 8),
+    new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, opacity: 0 })
+  );
+  pick.scale.setScalar(Math.max(a.R * 1.3, 0.42));
+  pick.userData.bodyId = a.id;
+  g.add(pick);
+  pickables.push(pick);
+
+  /* 标签 */
+  const label = makeLabel(a.short, a.color, !a.major);
+  scene.add(label);
+  const off = a.id === 'mw' ? new THREE.Vector3(1.35, 0.02, 0.5)
+    : a.id === 'fornax' ? new THREE.Vector3(0.60, 1.05, 0.45)
+    : new THREE.Vector3();
+  labelEntries.push({ sp: label, a, yOff: a.R * 1.15 + 0.22, off });
+
+  a.group = g;
+  a.members = pts;
+  a.memberMat = mat;
+  a.core = core;
+  a.halo = halo;
+  a.basePos = a.pos.clone();
+  nodes.set(a.id, a);
+}
+
+ANCHORS.forEach(buildAnchor);
+
+/* ---------- “我们在这里”标记 ---------- */
+const homeRing = new THREE.Mesh(
+  new THREE.RingGeometry(1.42, 1.50, 72),
+  new THREE.MeshBasicMaterial({
+    color: 0x8fe8f0, transparent: true, opacity: 0.45,
+    side: THREE.DoubleSide, depthWrite: false, depthTest: false
+  })
+);
+homeRing.position.set(0, 0, 0);
+homeRing.renderOrder = 5;
+A.get('lg').group.add(homeRing);
+/* ---------- 宇宙网纤维（W 键） ---------- */
+const webGroup = new THREE.Group();
+scene.add(webGroup);
+
+const FILAMENTS = [
+  ['lg', 'virgo'], ['virgo', 'fornax'], ['virgo', 'centaurus'],
+  ['centaurus', 'hydra'], ['centaurus', 'norma'], ['hydra', 'norma'],
+  ['pavo', 'norma'], ['lg', 'centaurus']
+];
+
+function buildFilament(idA, idB, tint, width) {
+  const a = A.get(idA), b = A.get(idB);
+  const pa = a.pos.clone(), pb = b.pos.clone();
+  const dir = pb.clone().sub(pa);
+  const len = dir.length();
+  const up = Math.abs(dir.clone().normalize().y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const perp = new THREE.Vector3().crossVectors(dir, up).normalize();
+  const mid = pa.clone().add(pb).multiplyScalar(0.5)
+    .addScaledVector(perp, len * 0.13)
+    .add(new THREE.Vector3(0, len * 0.05, 0));
+  const curve = new THREE.QuadraticBezierCurve3(pa, mid, pb);
+
+  /* 纤维脊线 */
+  const ridge = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(curve.getPoints(100)),
+    new THREE.LineBasicMaterial({ color: tint, transparent: true, opacity: 0.20, depthWrite: false })
+  );
+  webGroup.add(ridge);
+
+  /* 纤维中的星系 */
+  const n = Math.min(2400, Math.round(len * 110));
+  const P = new Float32Array(n * 3);
+  const C = new Float32Array(n * 3);
+  const col = new THREE.Color();
+  const spread = width + len * 0.028;
+  for (let i = 0; i < n; i++) {
+    const t = Math.random();
+    const p = curve.getPoint(t);
+    const wig = Math.sin(t * Math.PI) * 0.55 + 0.45;
+    p.x += randn() * spread * wig;
+    p.y += randn() * spread * 0.62 * wig;
+    p.z += randn() * spread * wig;
+    P[i * 3] = p.x; P[i * 3 + 1] = p.y; P[i * 3 + 2] = p.z;
+    col.setHSL(0.57 + Math.random() * 0.05, 0.34, 0.34 + Math.random() * 0.26);
+    C[i * 3] = col.r; C[i * 3 + 1] = col.g; C[i * 3 + 2] = col.b;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    map: DOT_TEX, size: 0.085, vertexColors: true, transparent: true,
+    opacity: 0.58, depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+  pts.renderOrder = 2;
+  webGroup.add(pts);
+}
+FILAMENTS.forEach(f => buildFilament(f[0], f[1], 0x3f8fa8, 0.35));
+
+/* ---------- 速度流域边界（B 键） ---------- */
+const LC = new THREE.Vector3();
+['lg', 'virgo', 'fornax', 'hydra', 'centaurus', 'pavo', 'norma'].forEach(id => LC.add(A.get(id).pos));
+LC.multiplyScalar(1 / 7);
+
+const boundaryGroup = new THREE.Group();
+boundaryGroup.position.copy(LC);
+boundaryGroup.visible = false;
+scene.add(boundaryGroup);
+
+const BOUND_R = 25.5;
+function watershedRadius(v) {
+  const d = v.clone().normalize();
+  return BOUND_R * (
+    1 +
+    0.11 * Math.sin(d.x * 4.4 + 0.6) +
+    0.09 * Math.sin(d.y * 3.1 + 1.9) +
+    0.08 * Math.cos(d.z * 3.8 - 0.7) +
+    0.05 * Math.sin(d.x * 7.2 + d.z * 5.1)
+  );
+}
+
+{
+  const shellGeo = new THREE.SphereGeometry(1, 60, 40);
+  const sp = shellGeo.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < sp.count; i++) {
+    v.fromBufferAttribute(sp, i);
+    v.multiplyScalar(watershedRadius(v));
+    sp.setXYZ(i, v.x, v.y * 0.88, v.z);
+  }
+  shellGeo.computeVertexNormals();
+  boundaryGroup.add(new THREE.Mesh(shellGeo, new THREE.MeshBasicMaterial({
+    color: 0x2fa8b8, transparent: true, opacity: 0.018,
+    side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+  })));
+  boundaryGroup.add(new THREE.Mesh(shellGeo, new THREE.MeshBasicMaterial({
+    color: 0x4fc8d8, wireframe: true, transparent: true, opacity: 0.035, depthWrite: false
+  })));
+
+  /* 边界上的速度流域颗粒 */
+  const n = 6500;
+  const P = new Float32Array(n * 3);
+  const C = new Float32Array(n * 3);
+  const col = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const u = Math.random(), w = Math.random();
+    const th = 2 * Math.PI * u, ph = Math.acos(2 * w - 1);
+    v.set(Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th));
+    const r = watershedRadius(v) * (0.985 + Math.random() * 0.03);
+    P[i * 3] = v.x * r; P[i * 3 + 1] = v.y * r * 0.88; P[i * 3 + 2] = v.z * r;
+    col.setHSL(0.5 + Math.random() * 0.06, 0.55, 0.45 + Math.random() * 0.3);
+    C[i * 3] = col.r; C[i * 3 + 1] = col.g; C[i * 3 + 2] = col.b;
+  }
+  const bg = new THREE.BufferGeometry();
+  bg.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  bg.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  boundaryGroup.add(new THREE.Points(bg, new THREE.PointsMaterial({
+    map: DOT_TEX, size: 0.11, vertexColors: true, transparent: true,
+    opacity: 0.36, depthWrite: false, blending: THREE.AdditiveBlending
+  })));
+
+  const bl = makeLabel('拉尼亚凯亚边界 · 本动速度流域的分水岭', '#7fe0e8', true);
+  bl.position.set(0, BOUND_R * 0.92, 0);
+  bl.scale.set(bl.userData.aspect * 0.70, 0.70, 1);
+  boundaryGroup.add(bl);
+}
+
+/* ---------- 巨引源焦点（G 键） ---------- */
+const gaGroup = new THREE.Group();
+gaGroup.position.copy(GA_POS);
+gaGroup.visible = false;
+scene.add(gaGroup);
+
+const gaPulse = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: GLOW_TEX, color: new THREE.Color('#ffab5e'), transparent: true,
+  blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5
+}));
+gaPulse.scale.setScalar(6.5);
+gaGroup.add(gaPulse);
+
+const gaCore = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: GLOW_TEX, color: new THREE.Color('#fff0d2'), transparent: true,
+  blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.95
+}));
+gaCore.scale.setScalar(1.9);
+gaGroup.add(gaCore);
+
+const gaRings = [];
+for (let i = 0; i < 3; i++) {
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(3.2 + i * 1.5, 3.28 + i * 1.5, 128),
+    new THREE.MeshBasicMaterial({
+      color: i === 0 ? 0xffc488 : 0xff9a52, transparent: true,
+      opacity: 0.24 - i * 0.05, side: THREE.DoubleSide, depthWrite: false
+    })
+  );
+  ring.rotation.x = -Math.PI / 2 + i * 0.16;
+  ring.rotation.z = i * 0.5;
+  gaGroup.add(ring);
+  gaRings.push(ring);
+}
+
+/* 汇聚箭头 */
+for (let i = 0; i < 10; i++) {
+  const dir = new THREE.Vector3(randn(), randn() * 0.6, randn()).normalize();
+  const a = dir.clone().multiplyScalar(11);
+  const b = dir.clone().multiplyScalar(4.4);
+  const line = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([a, b]),
+    new THREE.LineBasicMaterial({ color: 0xff9a52, transparent: true, opacity: 0.16, depthWrite: false })
+  );
+  gaGroup.add(line);
+}
+const gaLabel = makeLabel('巨引源 · 距地约 2 亿光年 · 流域汇聚点', '#ffc894');
+gaLabel.position.set(0, 7.4, 0);
+gaLabel.scale.set(gaLabel.userData.aspect * 0.62, 0.62, 1);
+gaGroup.add(gaLabel);
+
+/* ---------- 引力流线（F 键） ---------- */
+const flowGroup = new THREE.Group();
+flowGroup.visible = false;
+scene.add(flowGroup);
+
+const flowRunners = [];
+['lg', 'virgo', 'fornax', 'hydra', 'centaurus', 'pavo'].forEach((id, idx) => {
+  const a = A.get(id);
+  const pa = a.pos.clone();
+  const dir = GA_POS.clone().sub(pa);
+  const len = dir.length();
+  const perp = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
+  if (perp.lengthSq() < 0.01) perp.set(1, 0, 0);
+  const mid = pa.clone().addScaledVector(dir, 0.5).addScaledVector(perp, len * 0.16 * (idx % 2 ? 1 : -1));
+  const curve = new THREE.QuadraticBezierCurve3(pa, mid, GA_POS.clone());
+
+  flowGroup.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(curve.getPoints(120)),
+    new THREE.LineBasicMaterial({ color: 0xff9a52, transparent: true, opacity: 0.20, depthWrite: false })
+  ));
+
+  /* 流线上的尘埃 */
+  const n = 320;
+  const P = [];
+  for (let i = 0; i < n; i++) {
+    const p = curve.getPoint(Math.random());
+    p.x += randn() * 0.16; p.y += randn() * 0.13; p.z += randn() * 0.16;
+    P.push(p);
+  }
+  flowGroup.add(new THREE.Points(new THREE.BufferGeometry().setFromPoints(P), new THREE.PointsMaterial({
+    map: DOT_TEX, color: 0xffb070, size: 0.06, transparent: true,
+    opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending
+  })));
+
+  /* 沿流运动的星系标记 */
+  for (let k = 0; k < 2; k++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: GLOW_TEX, color: new THREE.Color('#ffd0a0'), transparent: true,
+      blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, opacity: 0
+    }));
+    sp.scale.setScalar(0.5);
+    flowGroup.add(sp);
+    flowRunners.push({ sp, curve, offset: (idx * 0.17 + k * 0.5) % 1 });
+  }
+});
+
+/* ---------- 暗物质晕（H 键） ---------- */
+const haloItems = [];
+['virgo', 'hydra', 'centaurus', 'norma', 'pavo', 'lg'].forEach(id => {
+  const a = A.get(id);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: GLOW_TEX, color: new THREE.Color('#4f6fd8'), transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.11
+  }));
+  sp.scale.setScalar(a.R * 4.6);
+  sp.position.copy(a.pos);
+  sp.visible = false;
+  scene.add(sp);
+  haloItems.push(sp);
+});
+
+/* ---------- 尺度环（E 键） ---------- */
+const scaleItems = [];
+[10, 20, 30].forEach((r, i) => {
+  const pts = [];
+  for (let k = 0; k <= 200; k++) {
+    const a = (k / 200) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+  }
+  const ring = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({
+      color: 0x5fc8d8, transparent: true, opacity: 0.22, depthWrite: false
+    })
+  );
+  ring.visible = false;
+  scene.add(ring);
+  scaleItems.push(ring);
+
+  const lb = makeLabel(`${i + 1} 亿光年`, '#8fe0ea', true);
+  lb.position.set(r * 0.70, 0.15, r * 0.70);
+  lb.scale.set(lb.userData.aspect * 0.55, 0.55, 1);
+  lb.visible = false;
+  scene.add(lb);
+  scaleItems.push(lb);
+});
+
+/* ---------- 背景：远景星系与星云 ---------- */
+const starField = (() => {
+  const n = 5200;
+  const pos = new Float32Array(n * 3);
+  const col = new Float32Array(n * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const u = Math.random(), v = Math.random();
+    const th = 2 * Math.PI * u, ph = Math.acos(2 * v - 1);
+    const r = 260 + Math.random() * 900;
+    pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+    pos[i * 3 + 1] = r * Math.cos(ph);
+    pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    c.setHSL(0.55 + Math.random() * 0.1, 0.2 + Math.random() * 0.35, 0.28 + Math.random() * 0.5);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({
+    size: 1.6, map: DOT_TEX, vertexColors: true, transparent: true, opacity: 0.8,
+    sizeAttenuation: false, depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+  scene.add(p);
+  return p;
+})();
+
+/* 远景微弱星系团（流域之外） */
+{
+  const n = 520;
+  const P = [];
+  for (let i = 0; i < n; i++) {
+    const v = new THREE.Vector3(randn(), randn(), randn()).normalize().multiplyScalar(55 + Math.random() * 70);
+    P.push(v);
+  }
+  const g = new THREE.BufferGeometry().setFromPoints(P);
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({
+    map: DOT_TEX, color: 0x8fb0d8, size: 0.22, transparent: true, opacity: 0.20,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  })));
+}
+
+[
+  { p: [180, 90, -260], s: 320, c: '#1e5a72', o: 0.05 },
+  { p: [-260, -140, 180], s: 380, c: '#3a2a6a', o: 0.045 },
+  { p: [90, -200, 300], s: 300, c: '#1a4a5a', o: 0.05 }
+].forEach(o => {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: GLOW_TEX, color: new THREE.Color(o.c), transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, opacity: o.o
+  }));
+  sp.position.set(...o.p);
+  sp.scale.setScalar(o.s);
+  sp.renderOrder = -10;
+  scene.add(sp);
+});
+/* ---------- 巡航路径 ---------- */
+const ORIGIN = LC.clone();
+const CRUISE_POINTS = [
+  ORIGIN.clone().add(new THREE.Vector3(3, 14, 25)),
+  ORIGIN.clone().add(new THREE.Vector3(24, 6, 12)),
+  ORIGIN.clone().add(new THREE.Vector3(16, -9, -19)),
+  ORIGIN.clone().add(new THREE.Vector3(-3, 13, -27)),
+  ORIGIN.clone().add(new THREE.Vector3(-24, 5, -8)),
+  ORIGIN.clone().add(new THREE.Vector3(-11, 17, 14))
+];
+const posCurve = new THREE.CatmullRomCurve3(CRUISE_POINTS, true, 'catmullrom', 0.5);
+const LOOP_SECONDS = 108;
+
+/* ---------- 交互状态 ---------- */
+let mode = 'cruise';
+let paused = false;
+let speedFactor = 1;
+let t = 0;
+let simTime = 0;
+let selectedId = null;
+let hoveredId = null;
+
+let labelsOn = true;
+let webOn = true;
+let membersOn = true;
+let boundaryOn = false;
+let flowOn = false;
+let gaOn = false;
+let halosOn = false;
+let scaleOn = false;
+let neighborsOn = false;
+let timeOn = false;
+let timeU = 0;
+
+let flight = null;
+let cruiseLook = ORIGIN.clone();
+
+const NEIGHBOR_IDS = new Set(['shapley', 'coma', 'perseus', 'hercules', 'repeller']);
+const NEIGHBORS = ANCHORS.filter(a => NEIGHBOR_IDS.has(a.id));
+
+/* 邻域超团默认隐藏 */
+NEIGHBORS.forEach(a => { a.group.visible = false; });
+
+/* ---------- 宇宙时间演化（T 键） ---------- */
+const TIME_ANCHORS = ANCHORS.filter(a => a.group);
+function applyTime(u) {
+  const e = Math.pow(u, 1.7);
+  TIME_ANCHORS.forEach(a => {
+    if (a.id === 'norma') return;
+    if (NEIGHBOR_IDS.has(a.id)) {
+      a.group.position.copy(a.basePos).multiplyScalar(1 + 0.55 * e);
+    } else {
+      a.group.position.copy(a.basePos).lerp(GA_POS, 0.62 * e);
+    }
+  });
+  boundaryGroup.scale.setScalar(1 - 0.28 * e);
+  webGroup.visible = webOn && !timeOn;
+  flowGroup.visible = flowOn && !timeOn;
+}
+
+/* ---------- 面板 ---------- */
+const panel = document.getElementById('panel');
+const pUnit = document.getElementById('p-unit');
+const pName = document.getElementById('p-name');
+const pDot = document.getElementById('p-dot');
+const pDesc = document.getElementById('p-desc');
+const pFacts = document.getElementById('p-facts');
+
+function showPanel(id) {
+  const b = INFO.get(id);
+  if (!b) return;
+  pUnit.textContent = b.kind + ' · ' + b.en;
+  pName.textContent = b.name;
+  pDot.style.background = b.color;
+  pDot.style.color = b.color;
+  pDesc.textContent = b.desc;
+  pFacts.innerHTML = '';
+  b.facts.forEach(f => {
+    const box = document.createElement('div');
+    const k = document.createElement('div');
+    k.className = 'fk'; k.textContent = f[0];
+    const v = document.createElement('strong');
+    v.className = 'fv'; v.textContent = f[1];
+    box.appendChild(k); box.appendChild(v);
+    pFacts.appendChild(box);
+  });
+  panel.classList.add('show');
+}
+function hidePanel() { panel.classList.remove('show'); }
+
+/* ---------- 拾取与选择 ---------- */
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+function setMouse(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+}
+function isShown(obj) {
+  let o = obj;
+  while (o) { if (!o.visible) return false; o = o.parent; }
+  return true;
+}
+function pickBody() {
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(pickables, false);
+  const hit = hits.find(h => isShown(h.object));
+  return hit ? hit.object.userData.bodyId : null;
+}
+
+function flyTo(a, distScale = 6) {
+  const wp = new THREE.Vector3();
+  a.group.getWorldPosition(wp);
+  const dir = new THREE.Vector3().subVectors(camera.position, wp);
+  if (dir.lengthSq() < 0.0001) dir.set(0.6, 0.5, 1);
+  dir.normalize();
+  const dist = Math.max(a.R * distScale, 1.4);
+  const pos = wp.clone().addScaledVector(dir, dist);
+  pos.y += a.R * 0.4;
+  flight = { pos, look: wp.clone(), t: 0 };
+}
+
+function selectBody(id) {
+  const a = nodes.get(id);
+  if (!a) return;
+  if (!a.group.visible) { a.group.visible = true; }
+  selectedId = id;
+  showPanel(id);
+  enterFree();
+  flyTo(a);
+}
+
+function clearSelection() {
+  selectedId = null;
+  hoveredId = null;
+  hidePanel();
+}
+
+let downX = 0, downY = 0, moved = 0, dragging = false;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  downX = e.clientX; downY = e.clientY; moved = 0; dragging = true;
+  if (mode === 'cruise') enterFree();
+  flight = null;
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (dragging) moved += Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
+  if (!dragging || moved < 5) {
+    setMouse(e);
+    const id = pickBody();
+    hoveredId = id;
+    renderer.domElement.style.cursor = id ? 'pointer' : 'grab';
+  }
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (moved < 6) {
+    setMouse(e);
+    const id = pickBody();
+    if (id) selectBody(id);
+    else clearSelection();
+  }
+  dragging = false;
+  hoveredId = null;
+});
+
+/* ---------- 按钮 ---------- */
+const btnPause = document.getElementById('btn-pause');
+const btnSpeed = document.getElementById('btn-speed');
+const btnView = document.getElementById('btn-view');
+const btnLabels = document.getElementById('btn-labels');
+const btnBoundary = document.getElementById('btn-boundary');
+const btnFlow = document.getElementById('btn-flow');
+const btnGa = document.getElementById('btn-ga');
+const btnWeb = document.getElementById('btn-web');
+const btnMembers = document.getElementById('btn-members');
+const btnVirgo = document.getElementById('btn-virgo');
+const btnHydra = document.getElementById('btn-hydra');
+const btnPavo = document.getElementById('btn-pavo');
+const btnNorma = document.getElementById('btn-norma');
+const btnLocal = document.getElementById('btn-local');
+const btnNeighbor = document.getElementById('btn-neighbor');
+const btnHalo = document.getElementById('btn-halo');
+const btnScale = document.getElementById('btn-scale');
+const btnTime = document.getElementById('btn-time');
+const btnInfo = document.getElementById('btn-info');
+const btnReset = document.getElementById('btn-reset');
+
+const flowBadge = document.getElementById('flow-badge');
+const fbLabel = document.getElementById('fb-label');
+const fbNow = document.getElementById('fb-now');
+const fbFill = document.getElementById('fb-fill');
+
+function refreshBadge() {
+  if (timeOn) {
+    flowBadge.classList.add('show');
+    fbLabel.textContent = timeU < 0.4 ? '宇宙时间 · 引力汇聚' : timeU < 0.85 ? '宇宙时间 · 流域收拢' : '宇宙时间 · 并合完成';
+    fbNow.textContent = '+' + (timeU * 1000).toFixed(0) + ' 亿年';
+    fbFill.style.width = (timeU * 100).toFixed(1) + '%';
+  } else if (gaOn) {
+    flowBadge.classList.add('show');
+    fbLabel.textContent = '巨引源 · 本星系群汇入';
+    fbNow.textContent = '≈ 630 km/s';
+    fbFill.style.width = '62%';
+  } else {
+    flowBadge.classList.remove('show');
+  }
+}
+
+function kbd(text) {
+  const k = document.createElement('kbd');
+  k.textContent = text;
+  return k;
+}
+function setBtn(btn, text, key) {
+  btn.textContent = text;
+  btn.appendChild(kbd(key));
+}
+
+function enterFree() {
+  if (mode === 'free') return;
+  mode = 'free';
+  controls.target.copy(cruiseLook);
+  controls.enabled = true;
+  setBtn(btnView, '自动巡航', 'V');
+}
+function enterCruise() {
+  if (mode === 'cruise') return;
+  mode = 'cruise';
+  controls.enabled = false;
+  flight = null;
+  t = 0;
+  setBtn(btnView, '自由视角', 'V');
+}
+function setMode(m) { m === 'free' ? enterFree() : enterCruise(); }
+
+btnPause.addEventListener('click', () => {
+  paused = !paused;
+  setBtn(btnPause, paused ? '继续' : '暂停', '␣');
+  btnPause.classList.toggle('on', paused);
+});
+
+const SPEEDS = [1, 2, 4, 0.5];
+btnSpeed.addEventListener('click', () => {
+  const i = SPEEDS.indexOf(speedFactor);
+  speedFactor = SPEEDS[(i + 1) % SPEEDS.length];
+  setBtn(btnSpeed, '速度 ×' + speedFactor, 'S');
+});
+
+btnView.addEventListener('click', () => setMode(mode === 'cruise' ? 'free' : 'cruise'));
+
+btnLabels.addEventListener('click', () => {
+  labelsOn = !labelsOn;
+  btnLabels.classList.toggle('on', labelsOn);
+});
+
+btnBoundary.addEventListener('click', () => {
+  boundaryOn = !boundaryOn;
+  boundaryGroup.visible = boundaryOn;
+  btnBoundary.classList.toggle('on', boundaryOn);
+});
+
+btnFlow.addEventListener('click', () => {
+  flowOn = !flowOn;
+  flowGroup.visible = flowOn && !timeOn;
+  btnFlow.classList.toggle('on', flowOn);
+});
+
+btnGa.addEventListener('click', () => {
+  gaOn = !gaOn;
+  gaGroup.visible = gaOn;
+  btnGa.classList.toggle('on', gaOn);
+  if (gaOn) showPanel('ga');
+  refreshBadge();
+});
+
+btnWeb.addEventListener('click', () => {
+  webOn = !webOn;
+  webGroup.visible = webOn;
+  btnWeb.classList.toggle('on', webOn);
+});
+
+btnMembers.addEventListener('click', () => {
+  membersOn = !membersOn;
+  ANCHORS.forEach(a => { a.members.visible = membersOn; });
+  btnMembers.classList.toggle('on', membersOn);
+});
+
+function setNeighbors(on) {
+  neighborsOn = on;
+  NEIGHBORS.forEach(a => { a.group.visible = on; });
+  btnNeighbor.classList.toggle('on', on);
+}
+
+btnNeighbor.addEventListener('click', () => {
+  setNeighbors(!neighborsOn);
+  if (neighborsOn) {
+    enterFree();
+    const mid = LC.clone().lerp(A.get('shapley').pos, 0.5);
+    const axis = A.get('shapley').pos.clone().sub(LC).normalize();
+    const side = new THREE.Vector3().crossVectors(axis, new THREE.Vector3(0, 1, 0)).normalize();
+    flight = {
+      pos: mid.clone().addScaledVector(side, 35).addScaledVector(axis, -40)
+        .add(new THREE.Vector3(0, 55, 0)),
+      look: mid.clone(),
+      t: 0
+    };
+    selectedId = null;
+    showPanel('shapley');
+  }
+});
+
+btnVirgo.addEventListener('click', () => {
+  if (!neighborsOn) setNeighbors(false);
+  enterFree();
+  selectedId = null;
+  showPanel('virgo');
+  const lg = nodes.get('lg'), virgo = nodes.get('virgo');
+  const mid = lg.basePos.clone().add(virgo.basePos).multiplyScalar(0.5);
+  flight = { pos: mid.clone().add(new THREE.Vector3(2.6, 2.2, 4.0)), look: mid.clone(), t: 0 };
+});
+
+btnHydra.addEventListener('click', () => {
+  enterFree();
+  selectedId = null;
+  showPanel('centaurus');
+  const pa = nodes.get('hydra').basePos.clone(), pb = nodes.get('centaurus').basePos.clone();
+  const mid = pa.add(pb).multiplyScalar(0.5);
+  flight = { pos: mid.clone().add(new THREE.Vector3(1.5, 4.5, 7.5)), look: mid.clone(), t: 0 };
+});
+
+btnPavo.addEventListener('click', () => {
+  enterFree();
+  selectedId = null;
+  showPanel('pavo');
+  flyTo(nodes.get('pavo'), 4.4);
+});
+
+btnNorma.addEventListener('click', () => {
+  enterFree();
+  selectedId = null;
+  showPanel('norma');
+  flyTo(nodes.get('norma'), 7);
+  if (!gaOn) {
+    gaOn = true;
+    gaGroup.visible = true;
+    btnGa.classList.add('on');
+  }
+  refreshBadge();
+});
+
+btnLocal.addEventListener('click', () => {
+  enterFree();
+  selectedId = null;
+  showPanel('lg');
+  flyTo(nodes.get('lg'), 9);
+});
+
+btnHalo.addEventListener('click', () => {
+  halosOn = !halosOn;
+  haloItems.forEach(o => { o.visible = halosOn; });
+  btnHalo.classList.toggle('on', halosOn);
+});
+
+btnScale.addEventListener('click', () => {
+  scaleOn = !scaleOn;
+  scaleItems.forEach(o => { o.visible = scaleOn; });
+  btnScale.classList.toggle('on', scaleOn);
+});
+
+btnTime.addEventListener('click', () => {
+  timeOn = !timeOn;
+  btnTime.classList.toggle('on', timeOn);
+  timeU = 0;
+  applyTime(0);
+  refreshBadge();
+});
+
+btnInfo.addEventListener('click', () => {
+  selectedId = null;
+  showPanel('laniakea');
+});
+
+btnReset.addEventListener('click', () => {
+  clearSelection();
+  flight = null;
+  t = 0;
+  if (timeOn) {
+    timeOn = false;
+    timeU = 0;
+    applyTime(0);
+    btnTime.classList.remove('on');
+  }
+  if (gaOn) {
+    gaOn = false;
+    gaGroup.visible = false;
+    btnGa.classList.remove('on');
+  }
+  refreshBadge();
+  enterCruise();
+});
+
+document.getElementById('panel-close').addEventListener('click', clearSelection);
+
+/* ---------- 键盘（共 20 个操作键） ---------- */
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); btnPause.click(); }
+  else if (e.code === 'KeyS') { btnSpeed.click(); }
+  else if (e.code === 'KeyV') { btnView.click(); }
+  else if (e.code === 'KeyL') { btnLabels.click(); }
+  else if (e.code === 'KeyB') { btnBoundary.click(); }
+  else if (e.code === 'KeyF') { btnFlow.click(); }
+  else if (e.code === 'KeyG') { btnGa.click(); }
+  else if (e.code === 'KeyW') { btnWeb.click(); }
+  else if (e.code === 'KeyC') { btnMembers.click(); }
+  else if (e.code === 'KeyK') { btnVirgo.click(); }
+  else if (e.code === 'KeyY') { btnHydra.click(); }
+  else if (e.code === 'KeyJ') { btnPavo.click(); }
+  else if (e.code === 'KeyQ') { btnNorma.click(); }
+  else if (e.code === 'KeyZ') { btnLocal.click(); }
+  else if (e.code === 'KeyX') { btnNeighbor.click(); }
+  else if (e.code === 'KeyH') { btnHalo.click(); }
+  else if (e.code === 'KeyE') { btnScale.click(); }
+  else if (e.code === 'KeyT') { btnTime.click(); }
+  else if (e.code === 'KeyI') { btnInfo.click(); }
+  else if (e.code === 'KeyR') { btnReset.click(); }
+  else if (e.code === 'Escape') { clearSelection(); }
+});
+
+/* ---------- 悬停 / 选中高亮 ---------- */
+const highlight = new THREE.Mesh(
+  new THREE.RingGeometry(0.985, 1.0, 72),
+  new THREE.MeshBasicMaterial({
+    color: 0x9fe8ff, transparent: true, opacity: 0,
+    side: THREE.DoubleSide, depthWrite: false, depthTest: false
+  })
+);
+highlight.visible = false;
+highlight.renderOrder = 998;
+scene.add(highlight);
+
+function updateHighlight() {
+  const id = selectedId || hoveredId;
+  if (!id) { highlight.visible = false; return; }
+  const a = nodes.get(id);
+  if (!a || !isShown(a.group)) { highlight.visible = false; return; }
+  const wp = new THREE.Vector3();
+  a.group.getWorldPosition(wp);
+  highlight.position.copy(wp);
+  highlight.quaternion.copy(camera.quaternion);
+  const sc = Math.max(a.R * 1.22, 0.22);
+  highlight.scale.set(sc, sc, 1);
+  highlight.material.opacity = selectedId ? 0.45 : 0.22;
+  highlight.material.color.setHex(selectedId ? 0xa8ecff : 0x8fd8e8);
+  highlight.visible = true;
+}
+
+/* ---------- 主循环 ---------- */
+const clock = new THREE.Clock();
+const _v1 = new THREE.Vector3();
+
+camera.position.copy(posCurve.getPointAt(0));
+camera.lookAt(ORIGIN);
+controls.target.copy(ORIGIN);
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const eff = paused ? 0 : dt * speedFactor;
+  simTime += dt;
+
+  /* 银河系盘面缓慢自转 */
+  if (nodes.get('mw').disk) nodes.get('mw').disk.rotation.z += eff * 0.06;
+
+  /* 边界与焦点缓慢转动 */
+  if (boundaryOn) boundaryGroup.rotation.y += eff * 0.010;
+  if (gaOn) {
+    gaGroup.rotation.y += eff * 0.05;
+    const pulse = 0.5 + 0.5 * Math.sin(simTime * 1.6);
+    gaPulse.material.opacity = 0.38 + pulse * 0.28;
+    gaPulse.scale.setScalar(6.0 + pulse * 1.4);
+    gaCore.material.opacity = 0.80 + pulse * 0.18;
+    gaRings.forEach((r, i) => { r.rotation.z += eff * (0.10 + i * 0.06) * (i % 2 ? -1 : 1); });
+  }
+
+  /* 引力流线上运动的标记 */
+  if (flowGroup.visible) {
+    flowRunners.forEach(r => {
+      const u = (simTime * 0.055 + r.offset) % 1;
+      const p = r.curve.getPoint(u);
+      r.sp.position.copy(p);
+      const fade = Math.sin(Math.PI * Math.min(1, Math.max(0, u)));
+      r.sp.material.opacity = fade * 0.85;
+      r.sp.scale.setScalar(0.32 + fade * 0.3);
+    });
+  }
+
+  /* 宇宙时间演化 */
+  if (timeOn) {
+    timeU = Math.min(1, timeU + eff * 0.045);
+    applyTime(timeU);
+    if (!paused) {
+      flowBadge.classList.add('show');
+      fbLabel.textContent = timeU < 0.4 ? '宇宙时间 · 引力汇聚' : timeU < 0.85 ? '宇宙时间 · 流域收拢' : '宇宙时间 · 并合完成';
+      fbNow.textContent = '+' + (timeU * 1000).toFixed(0) + ' 亿年';
+      fbFill.style.width = (timeU * 100).toFixed(1) + '%';
+    }
+  }
+
+  /* 相机 */
+  if (mode === 'cruise') {
+    t = (t + eff / LOOP_SECONDS) % 1;
+    camera.position.copy(posCurve.getPointAt(t));
+    cruiseLook.copy(ORIGIN);
+    cruiseLook.x += Math.sin(t * Math.PI * 2) * 3.2;
+    cruiseLook.y += Math.cos(t * Math.PI * 2 * 0.8) * 2.6;
+    camera.lookAt(cruiseLook);
+  } else {
+    if (flight) {
+      const k = 1 - Math.exp(-dt * 2.4);
+      camera.position.lerp(flight.pos, k);
+      controls.target.lerp(flight.look, k);
+      if (camera.position.distanceTo(flight.pos) < 0.03) flight = null;
+    }
+    controls.update();
+  }
+
+  /* 标签跟随与缩放 */
+  labelEntries.forEach(({ sp, a, yOff, off }) => {
+    a.group.getWorldPosition(_v1);
+    sp.position.set(_v1.x + off.x, _v1.y + yOff + off.y, _v1.z + off.z);
+    const d = _v1.distanceTo(camera.position);
+    sp.visible = labelsOn && isShown(a.group) && d > a.R * 0.8;
+    const s = THREE.MathUtils.clamp(d * 0.020, 0.30, 2.4);
+    sp.scale.set(sp.userData.aspect * s, s, 1);
+  });
+
+  starField.rotation.y += dt * 0.0015;
+
+  homeRing.quaternion.copy(camera.quaternion);
+  homeRing.material.opacity = 0.35 + 0.22 * (0.5 + 0.5 * Math.sin(simTime * 1.8));
+
+  updateHighlight();
+  renderer.render(scene, camera);
+}
+
+setBtn(btnPause, '暂停', '␣');
+setBtn(btnSpeed, '速度 ×1', 'S');
+animate();
+
+setTimeout(() => {
+  const ld = document.getElementById('loader');
+  if (ld) {
+    ld.classList.add('hide');
+    setTimeout(() => { ld.style.display = 'none'; }, 900);
+  }
+}, 400);
+</script>
+</body>
+</html>

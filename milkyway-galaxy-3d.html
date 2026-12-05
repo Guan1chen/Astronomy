@@ -1,0 +1,1348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>银河系 3D · 10 万光年的棒旋星系</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; color: #e6f0ff; }
+  canvas { display: block; }
+
+  /* 电影感暗角 */
+  .vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(ellipse at center,
+      rgba(0,0,0,0) 46%,
+      rgba(4,10,22,0.50) 80%,
+      rgba(0,0,0,0.90) 100%);
+  }
+
+  /* 标题与说明 */
+  .hud { position: fixed; z-index: 6; pointer-events: none; text-shadow: 0 2px 14px rgba(0,0,0,.95); }
+  .hud.tl { top: 22px; left: 28px; }
+  .hud.tr { top: 22px; right: 28px; text-align: right; }
+  .hud h1 { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #f4f9ff; }
+  .hud .sub { margin-top: 6px; font-size: 12.5px; letter-spacing: 1px; opacity: .74; color: #a8c6e8; }
+  .hud .hint { font-size: 11.5px; letter-spacing: .5px; opacity: .64; line-height: 1.8; color: #9db9d8; }
+  .hud .hint b { color: #d6eaff; font-weight: 600; }
+
+  /* 提示徽章 */
+  .flash-badge {
+    position: fixed; top: 26px; left: 50%; transform: translate(-50%, -10px) scale(.94);
+    z-index: 8; display: flex; align-items: center; gap: 9px;
+    padding: 8px 16px; border-radius: 999px;
+    border: 1px solid rgba(150,210,255,.45);
+    background: rgba(8,26,44,.82);
+    color: #d6f0ff; font-size: 11.5px; letter-spacing: .14em;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 0 28px rgba(90,170,255,.28);
+    opacity: 0; pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .flash-badge.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .fb-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: #cdeaff;
+    box-shadow: 0 0 14px #6cc4ff; animation: fbPulse .9s ease-in-out infinite alternate;
+  }
+  @keyframes fbPulse { from { opacity: .45; transform: scale(.8); } to { opacity: 1; transform: scale(1.25); } }
+
+  /* 加载提示 */
+  .loader {
+    position: fixed; inset: 0; z-index: 20; display: flex;
+    align-items: center; justify-content: center;
+    background: #000; color: #bcd8f5; font-size: 16px; letter-spacing: 4px;
+    transition: opacity .8s ease;
+  }
+  .loader.hide { opacity: 0; pointer-events: none; }
+
+  /* 左下角控制按钮 */
+  .controls {
+    position: fixed; left: 24px; bottom: 22px; z-index: 30;
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px;
+    width: min(58vw, 640px);
+  }
+  button.ctl {
+    appearance: none; padding: 8px 8px 8px 11px; border-radius: 999px;
+    border: 1px solid rgba(150,195,255,.24);
+    background: rgba(10,20,36,.76);
+    color: #dcecff; font-size: 10.5px; letter-spacing: .06em;
+    cursor: pointer; backdrop-filter: blur(10px);
+    transition: all .22s ease; font-family: inherit;
+    display: flex; align-items: center; justify-content: space-between; gap: 5px;
+    white-space: nowrap; overflow: hidden;
+  }
+  button.ctl:hover {
+    border-color: rgba(160,215,255,.65);
+    background: rgba(22,42,68,.9);
+    box-shadow: 0 0 20px rgba(90,170,255,.24);
+  }
+  button.ctl.on {
+    border-color: rgba(170,225,255,.75);
+    background: rgba(30,62,96,.72);
+    color: #f2faff;
+  }
+  button.ctl kbd {
+    padding: 1px 5px; border-radius: 5px; flex: none;
+    border: 1px solid rgba(160,205,255,.26);
+    background: rgba(200,230,255,.07);
+    font-size: 9px; letter-spacing: .02em; color: #bcdcff;
+    font-family: inherit;
+  }
+
+  /* 右下角信息面板 */
+  .panel {
+    position: fixed; right: 26px; bottom: 22px; z-index: 30;
+    width: 330px; max-width: calc(100vw - 52px);
+    padding: 18px 22px 20px;
+    border: 1px solid rgba(150,195,255,.24);
+    border-radius: 16px;
+    background: linear-gradient(160deg, rgba(14,24,40,.94), rgba(4,6,10,.92));
+    backdrop-filter: blur(14px);
+    box-shadow: 0 22px 60px rgba(0,0,0,.65);
+    opacity: 0; transform: translateY(18px); pointer-events: none;
+    transition: opacity .4s ease, transform .45s cubic-bezier(.2,.8,.2,1);
+  }
+  .panel.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  .panel .eyebrow { font-size: 10px; letter-spacing: .24em; color: #8fb8e0; text-transform: uppercase; }
+  .panel h2 { margin-top: 8px; font-size: 19px; font-weight: 600; letter-spacing: .05em; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 12px currentColor; flex: none; }
+  .panel p { margin-top: 11px; font-size: 12.5px; line-height: 1.75; color: #d3e5f7; }
+  .panel .close {
+    position: absolute; top: 10px; right: 12px; cursor: pointer;
+    width: 22px; height: 22px; line-height: 22px; text-align: center;
+    color: #8fb8e0; font-size: 16px; border-radius: 50%;
+    transition: all .2s ease;
+  }
+  .panel .close:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .facts {
+    margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px;
+    padding-top: 12px; border-top: 1px solid rgba(150,195,255,.16);
+  }
+  .facts .fk { font-size: 10px; letter-spacing: .1em; color: #8fb8e0; }
+  .facts .fv { display: block; margin-top: 4px; font-size: 12px; font-weight: 500; color: #f0f8ff; }
+
+  @media (max-width: 1180px){
+    .hud.tr { display: none; }
+    .controls { width: min(64vw, 560px); }
+  }
+  @media (max-width: 760px){
+    .panel { left: 14px; right: 14px; bottom: 14px; width: auto; }
+    .controls { left: 14px; right: 14px; bottom: 14px; width: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .flash-badge { top: 96px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="vignette"></div>
+
+<div class="hud tl">
+  <h1>银河系 · 我们的棒旋星系</h1>
+  <div class="sub">Milky Way · SB(rs)bc · 直径约 10 万光年 · 千亿颗恒星 · 太阳距银心约 2.6 万光年</div>
+  <div class="sub" style="opacity:.45">※ 旋臂走向、尘埃带与恒星分布为示意；距离与结构参数为实测近似值</div>
+</div>
+
+<div class="hud tr">
+  <div class="hint">拖拽旋转 · 滚轮缩放 · 点击天体</div>
+  <div class="hint" style="opacity:.5"><b>空格</b> 暂停 · <b>S</b> 速度 · <b>V</b> 视角 · <b>P</b> 俯视 · <b>X</b> 侧视</div>
+  <div class="hint" style="opacity:.5"><b>O</b> 距离环 · <b>L</b> 标签 · <b>A</b> 旋臂 · <b>G</b> 中央棒 · <b>D</b> 尘埃带</div>
+  <div class="hint" style="opacity:.5"><b>C</b> 银盘自转 · <b>T</b> 差分自转 · <b>H</b> 银晕 · <b>K</b> 球状星团 · <b>F</b> 恒星形成区</div>
+  <div class="hint" style="opacity:.5"><b>M</b> 银河磁场 · <b>N</b> 太阳位置 · <b>W</b> 盘面翘曲 · <b>B</b> 比例尺 · <b>R</b> 重置</div>
+</div>
+
+<div class="flash-badge" id="flash-badge">
+  <span class="fb-dot"></span><span id="fb-text">银河系</span>
+</div>
+
+<div class="controls" id="controls">
+  <button class="ctl" id="btn-pause">暂停<kbd>␣</kbd></button>
+  <button class="ctl" id="btn-speed">速度 ×1<kbd>S</kbd></button>
+  <button class="ctl" id="btn-view">自由视角<kbd>V</kbd></button>
+  <button class="ctl" id="btn-top">俯视<kbd>P</kbd></button>
+  <button class="ctl" id="btn-edge">侧视<kbd>X</kbd></button>
+  <button class="ctl on" id="btn-rings">距离环<kbd>O</kbd></button>
+  <button class="ctl on" id="btn-labels">标签<kbd>L</kbd></button>
+  <button class="ctl" id="btn-arms">旋臂<kbd>A</kbd></button>
+  <button class="ctl" id="btn-bar">中央棒<kbd>G</kbd></button>
+  <button class="ctl on" id="btn-dust">尘埃带<kbd>D</kbd></button>
+  <button class="ctl on" id="btn-spin">银盘自转<kbd>C</kbd></button>
+  <button class="ctl" id="btn-shear">差分自转<kbd>T</kbd></button>
+  <button class="ctl" id="btn-halo">银晕<kbd>H</kbd></button>
+  <button class="ctl" id="btn-glob">球状星团<kbd>K</kbd></button>
+  <button class="ctl" id="btn-hii">恒星形成区<kbd>F</kbd></button>
+  <button class="ctl" id="btn-mag">银河磁场<kbd>M</kbd></button>
+  <button class="ctl on" id="btn-sun">太阳位置<kbd>N</kbd></button>
+  <button class="ctl" id="btn-warp">盘面翘曲<kbd>W</kbd></button>
+  <button class="ctl" id="btn-scale">比例尺<kbd>B</kbd></button>
+  <button class="ctl" id="btn-reset">重置<kbd>R</kbd></button>
+</div>
+
+<aside class="panel" id="panel">
+  <span class="close" id="panel-close">×</span>
+  <div class="eyebrow" id="p-unit">天体档案</div>
+  <h2><span class="dot" id="p-dot"></span><span id="p-name"></span></h2>
+  <p id="p-desc"></p>
+  <div class="facts" id="p-facts"></div>
+</aside>
+
+<div class="loader" id="loader">正在生成银河系 2000 亿颗恒星的示意…</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* =========================================================
+   银河系 3D 交互示意
+   - 棒旋星系 SB(rs)bc：中央棒 + 4 条主旋臂 + 核球 + 银晕
+   - 直径约 10 万光年，薄盘厚度约 1 千光年
+   - 太阳位于猎户臂（本地臂），距银心约 2.6 万光年，公转周期约 2.25 亿年
+   - 银心：人马座 A*，约 4.3×10⁶ M☉
+   - 20 个按键：空格 暂停 / S 速度 / V 视角 / P 俯视 / X 侧视
+                 O 距离环 / L 标签 / A 旋臂 / G 中央棒 / D 尘埃带
+                 C 银盘自转 / T 差分自转 / H 银晕 / K 球状星团 / F 恒星形成区
+                 M 银河磁场 / N 太阳位置 / W 盘面翘曲 / B 比例尺 / R 重置
+   ========================================================= */
+
+/* ---------- 天体信息数据（面板展示用） ---------- */
+const BODIES = [
+  { id: 'milkyway', name: '银河系', en: 'The Milky Way', kind: '棒旋星系 · SB(rs)bc', color: '#bcd8ff',
+    desc: '银河系是一个直径约 10 万光年的棒旋星系，中心有一条由老年恒星组成的中央棒，棒的两端延伸出四条主要旋臂。盘内聚集着约 1,000 至 4,000 亿颗恒星、大量气体与尘埃，薄盘厚度仅约 1 千光年。外围包裹着由球状星团、热气体和暗物质构成的巨大银晕，总质量约为太阳的 1.5 万亿倍。',
+    facts: [['类型','SB(rs)bc'],['盘面直径','≈ 100,000 光年'],['恒星数','1,000–4,000 亿'],['薄盘厚度','≈ 1,000 光年'],['年龄','≈ 136 亿年'],['总质量','≈ 1.5×10¹² M☉'],['太阳距银心','≈ 26,000 光年'],['公转周期','≈ 2.25 亿年']] },
+  { id: 'sgra', name: '人马座 A*', en: 'Sagittarius A*', kind: '超大质量黑洞 · 银心', color: '#ffcf8a',
+    desc: '人马座 A* 位于银河系中心，是太阳质量约 430 万倍的超大质量黑洞，也是银河系引力场的中心。2022 年，事件视界望远镜（EHT）公布了它周围炽热等离子体环的成像。周围环绕着密集的老年恒星与高速运动的恒星团，其中 S2 等恒星的轨道被用于精确测定黑洞质量。',
+    facts: [['质量','≈ 4.3×10⁶ M☉'],['距地','≈ 26,000 光年'],['视界半径','≈ 1,270 万 km'],['首张照片','2022（EHT）'],['周围','S 星团高速绕转'],['活动性','相对安静']] },
+  { id: 'bar', name: '中央棒', en: 'Central Bar', kind: '棒状结构 · 老年恒星', color: '#ffdcaa',
+    desc: '银河系中心的恒星排列成一条细长的棒，长约 2.5 万至 2.7 万光年，以约 1,000 万至 2,000 万年的周期整体旋转。棒由老年、偏红的恒星构成，是气体向银心输送的通道：棒端的尘埃与气体被引力扭转后沿棒内落，为银心持续提供燃料并触发恒星形成。',
+    facts: [['长度','≈ 25,000–27,000 光年'],['成分','老年偏红恒星'],['取向','与太阳连线约 25°–30°'],['作用','输送气体至银心'],['旋转','整体刚性转动']] },
+  { id: 'arm', name: '旋臂', en: 'Spiral Arms', kind: '密度波 · 恒星形成带', color: '#9fc8ff',
+    desc: '银河系主要有四条旋臂：盾牌-半人马臂、矩尺臂、人马臂与英仙臂，太阳所在的猎户臂是英仙臂与人马臂之间的一条次级臂段。旋臂并非固定的物质结构，而是密度波造成的恒星与气体聚集区——年轻蓝星与电离氢区在这里密集出现，使旋臂在照片上格外明亮。',
+    facts: [['主旋臂','4 条'],['主导','密度波'],['特征','年轻蓝星 · HII 区'],['太阳所在','猎户臂（本地臂）'],['旋臂间距','数万光年'],['旋臂转速','图案速度较慢']] },
+  { id: 'sun', name: '太阳（猎户臂）', en: 'The Sun · Orion Arm', kind: '观测者位置', color: '#ffe9a8',
+    desc: '太阳位于银河系盘面内、距银心约 2.6 万光年处，属于猎户臂这一次级臂段。它带着整个太阳系以约 220 km/s 的速度绕银心公转，一圈约需 2.25 亿年，自形成以来已绕行约 20 圈。银河系中心方向上，我们看到的密集星光是银心与旋臂方向的叠加。',
+    facts: [['距银心','≈ 26,000 光年'],['轨道速度','≈ 220 km/s'],['公转周期','≈ 2.25 亿年'],['已绕行','约 20 圈'],['所在臂','猎户臂'],['盘面位置','银道面附近']] },
+  { id: 'halo', name: '银晕', en: 'Galactic Halo', kind: '球状星团 · 热气体 · 暗物质', color: '#8fb8ff',
+    desc: '银晕是包裹银盘的巨大球状结构，半径可达 10 万光年以上。它包含约 150 个球状星团、少量极贫金属的老年恒星，以及温度高达百万度的稀薄热气体。通过恒星运动测得的质量远大于可见物质，说明银晕中还存在大量暗物质，其总质量可能是可见部分的数倍。',
+    facts: [['球状星团','≈ 150 个'],['半径','> 100,000 光年'],['热气体','≈ 10⁶ K'],['恒星','贫金属老年星'],['暗物质','主导质量'],['总质量','≈ 1.5×10¹² M☉']] },
+  { id: 'dust', name: '尘埃带', en: 'Dust Lanes', kind: '星际尘埃 · 红外辐射', color: '#c98f66',
+    desc: '沿旋臂内侧分布着大量冷分子尘埃云。它们吸收紫外与可见光，再以红外波段重新辐射，因此在光学照片上呈现为一条条暗黑色的纹路。尘埃带上密集的分子云是恒星诞生的摇篮，也让我们从盘内看银河时出现明显的“暗河”遮挡。',
+    facts: [['位置','旋臂内侧'],['主要成分','硅酸盐 · 碳颗粒'],['温度','≈ 15–30 K'],['效应','消光 + 红外辐射'],['角色','恒星诞生摇篮']] },
+  { id: 'hii', name: '恒星形成区', en: 'HII Regions', kind: '电离氢区 · 年轻恒星', color: '#ff9ec4',
+    desc: '旋臂上的粉红色斑块是电离氢区：年轻炽热的 O、B 型星发出强紫外辐射，把周围氢气电离并激发发光。它们寿命很短，只出现在恒星刚刚诞生的旋臂区域，因此成为标定旋臂位置的天然路标。猎户座大星云就是离我们最近的一个活跃恒星形成区。',
+    facts: [['颜色','Hα 发射（粉红）'],['激发源','O / B 型年轻星'],['寿命','仅数百万年'],['分布','严格沿旋臂'],['近邻例子','猎户座大星云']] }
+];
+const bodyInfo = new Map(BODIES.map(b => [b.id, b]));
+
+/* ---------- 关键尺度（1 单位 = 1,000 光年） ---------- */
+const DISK_R = 50;        // 银盘半径 5 万光年
+const BULGE_R = 7.5;      // 核球半径
+const BAR_HALF = 13.5;    // 中央棒半长
+const SUN_R = 26;         // 太阳距银心 2.6 万光年
+const HALO_R = 92;        // 银晕半径
+const BAR_ANGLE = THREE.MathUtils.degToRad(27);   // 中央棒取向
+
+/* ---------- 基础场景 ---------- */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02030a);
+
+const camera = new THREE.PerspectiveCamera(
+  52, window.innerWidth / window.innerHeight, 0.1, 5000
+);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.rotateSpeed = 0.65;
+controls.minDistance = 4;
+controls.maxDistance = 900;
+controls.enabled = false;
+
+/* ---------- 程序化纹理工具 ---------- */
+function makeCanvas(size) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  return c;
+}
+
+function glowTexture(hex, mid = 'rgba(120,170,255,0.14)') {
+  const c = makeCanvas(256);
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0.00, hex); g.addColorStop(0.16, hex);
+  g.addColorStop(0.42, mid); g.addColorStop(1.00, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/* 银盘面光晕（贴在盘面上的圆盘纹理） */
+function diskGlowTexture() {
+  const S = 512;
+  const c = makeCanvas(S);
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  g.addColorStop(0.00, 'rgba(255,244,220,0.95)');
+  g.addColorStop(0.07, 'rgba(255,226,175,0.72)');
+  g.addColorStop(0.18, 'rgba(255,196,132,0.36)');
+  g.addColorStop(0.42, 'rgba(190,170,255,0.13)');
+  g.addColorStop(0.70, 'rgba(130,160,255,0.05)');
+  g.addColorStop(1.00, 'rgba(70,90,180,0)');
+  x.fillStyle = g; x.fillRect(0, 0, S, S);
+  // 叠加细密颗粒，避免过于平滑
+  for (let i = 0; i < 2600; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const rr = Math.pow(Math.random(), 0.7) * S * 0.5;
+    const px = S / 2 + Math.cos(a) * rr, py = S / 2 + Math.sin(a) * rr;
+    x.globalAlpha = 0.03 + Math.random() * 0.07;
+    x.fillStyle = 'rgba(255,235,200,1)';
+    x.beginPath(); x.arc(px, py, 0.6 + Math.random() * 1.6, 0, Math.PI * 2); x.fill();
+  }
+  x.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function glowSprite(tex, scale) {
+  const m = new THREE.SpriteMaterial({
+    map: tex, transparent: true, blending: THREE.AdditiveBlending,
+    depthWrite: false, depthTest: true
+  });
+  const s = new THREE.Sprite(m); s.scale.set(scale, scale, 1);
+  return s;
+}
+
+function makeLabel(text, color) {
+  const c = document.createElement('canvas');
+  const x = c.getContext('2d');
+  const font = 'bold 32px "Microsoft YaHei","PingFang SC","Segoe UI",sans-serif';
+  x.font = font;
+  const pad = 20;
+  const w = Math.ceil(x.measureText(text).width) + pad * 2;
+  const h = 58;
+  c.width = w; c.height = h;
+  x.font = font; x.textBaseline = 'middle';
+  const r = 12;
+  x.fillStyle = 'rgba(6,12,24,0.62)';
+  x.beginPath();
+  x.moveTo(r, 0); x.lineTo(w - r, 0);
+  x.quadraticCurveTo(w, 0, w, r); x.lineTo(w, h - r);
+  x.quadraticCurveTo(w, h, w - r, h); x.lineTo(r, h);
+  x.quadraticCurveTo(0, h, 0, h - r); x.lineTo(0, r);
+  x.quadraticCurveTo(0, 0, r, 0);
+  x.closePath(); x.fill();
+  x.strokeStyle = color; x.globalAlpha = 0.45; x.lineWidth = 1; x.stroke();
+  x.globalAlpha = 1;
+  x.fillStyle = color; x.fillText(text, pad, h / 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.minFilter = THREE.LinearFilter; tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthTest: false, depthWrite: false
+  }));
+  sp.renderOrder = 999; sp.userData.aspect = w / h;
+  return sp;
+}
+
+/* ---------- 银河系粒子着色器（按半径做差分旋转） ---------- */
+const GAL_VERT = `
+uniform float uSpin;
+uniform float uShear;
+uniform float uSize;
+attribute vec3 aColor;
+attribute float aSize;
+varying vec3 vColor;
+void main() {
+  float r = length(position.xz);
+  float a = atan(position.z, position.x);
+  float omega = 1.55 / (0.62 + r * 0.105);
+  float ang = a + uSpin * omega + uShear * max(omega - 0.62, 0.0);
+  vec3 p = vec3(cos(ang) * r, position.y, sin(ang) * r);
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float dist = max(-mv.z, 0.001);
+  gl_PointSize = clamp(aSize * uSize * (300.0 / dist), 0.6, 16.0);
+  vColor = aColor;
+}
+`;
+
+const GAL_FRAG = `
+uniform float uOpacity;
+varying vec3 vColor;
+void main() {
+  vec2 d = gl_PointCoord - vec2(0.5);
+  float d2 = dot(d, d);
+  if (d2 > 0.25) discard;
+  float alpha = smoothstep(0.25, 0.0, d2);
+  alpha = pow(alpha, 1.7);
+  gl_FragColor = vec4(vColor, alpha * uOpacity);
+}
+`;
+
+function galaxyMaterial(opacity) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uSpin: { value: 0 },
+      uShear: { value: 0 },
+      uSize: { value: 1.05 * Math.min(window.devicePixelRatio, 2) },
+      uOpacity: { value: opacity }
+    },
+    vertexShader: GAL_VERT,
+    fragmentShader: GAL_FRAG,
+    transparent: true, depthWrite: false, depthTest: false
+  });
+}
+
+const allLabels = [];      // 全部标签，统一控制显隐与缩放
+const bodyMesh = new Map();
+const clickable = [];
+function registerBody(id, mesh, radius) {
+  mesh.userData.bodyId = id;
+  clickable.push(mesh);
+  bodyMesh.set(id, { mesh, radius });
+}
+
+/* ---------- 银盘粒子生成 ---------- */
+function gauss() {
+  let u = 0, v = 0;
+  while (u === 0) u = Math.random();
+  while (v === 0) v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+function barRotate(x, z) {
+  const c = Math.cos(BAR_ANGLE), s = Math.sin(BAR_ANGLE);
+  return [x * c - z * s, x * s + z * c];
+}
+
+const P = [], C = [], S = [];          // 恒星位置 / 颜色 / 尺寸
+const _c = new THREE.Color();
+function push(x, y, z, col, size) {
+  P.push(x, y, z); C.push(col.r, col.g, col.b); S.push(size);
+}
+
+/* 核球 */
+for (let i = 0; i < 30000; i++) {
+  const r = BULGE_R * Math.pow(Math.random(), 0.62);
+  const u = Math.random(), v = Math.random();
+  const th = 2 * Math.PI * u, ph = Math.acos(2 * v - 1);
+  const x = r * Math.sin(ph) * Math.cos(th);
+  const y = r * Math.cos(ph) * 0.72;
+  const z = r * Math.sin(ph) * Math.sin(th);
+  const t = Math.min(1, r / BULGE_R);
+  _c.setHSL(0.085 + Math.random() * 0.025, 0.70, 0.68 - t * 0.2);
+  push(x, y, z, _c, 0.45 + Math.random() * 0.7);
+}
+
+/* 中央棒 */
+for (let i = 0; i < 18000; i++) {
+  const t = (Math.random() * 2 - 1);
+  const e = Math.sign(t) * Math.pow(Math.abs(t), 0.72);
+  const bx = e * BAR_HALF;
+  const bz = gauss() * (1.7 - Math.abs(e) * 0.7);
+  const by = gauss() * (0.95 - Math.abs(e) * 0.25);
+  const [x, z] = barRotate(bx, bz);
+  const t2 = Math.abs(e);
+  _c.setHSL(0.09 + Math.random() * 0.02, 0.64, 0.72 - t2 * 0.18);
+  push(x, by, z, _c, 0.45 + Math.random() * 0.6);
+}
+
+/* 四条主旋臂（两条主导 + 两条次级） */
+const ARMS = [
+  { offset: 0.0,            n: 46000, bright: 1.00 },
+  { offset: Math.PI,        n: 46000, bright: 1.00 },
+  { offset: Math.PI * 0.5,  n: 26000, bright: 0.9 },
+  { offset: Math.PI * 1.5,  n: 26000, bright: 0.9 }
+];
+for (const arm of ARMS) {
+  for (let i = 0; i < arm.n; i++) {
+    const r = 6 + Math.pow(Math.random(), 0.72) * (DISK_R - 5);
+    const spread = 0.62 + r * 0.028;
+    const th = arm.offset + Math.log(r / 4.2) * 1.75 + gauss() * (0.075 + 0.035 * (1 - r / DISK_R));
+    const rr = r + gauss() * spread;
+    const x = Math.cos(th) * rr;
+    const z = Math.sin(th) * rr;
+    const y = gauss() * (0.4 + 0.26 * (1 - r / DISK_R));
+    const blue = Math.random() < 0.8;
+    if (blue) _c.setHSL(0.575 + Math.random() * 0.04, 0.6, (0.58 + Math.random() * 0.24) * arm.bright);
+    else _c.setHSL(0.10 + Math.random() * 0.03, 0.45, (0.58 + Math.random() * 0.16) * arm.bright);
+    push(x, y, z, _c, 0.3 + Math.random() * 0.55);
+  }
+}
+
+/* 弥漫银盘（指数盘，压暗以突出旋臂） */
+for (let i = 0; i < 52000; i++) {
+  const r = -DISK_R * 0.72 * Math.log(1 - Math.random() * 0.985);
+  if (r > DISK_R - 1) { i--; continue; }
+  const th = Math.random() * Math.PI * 2;
+  const y = gauss() * (0.5 + 0.45 * (1 - r / DISK_R));
+  _c.setHSL(0.11 + Math.random() * 0.04, 0.28, 0.28 + Math.random() * 0.2);
+  push(Math.cos(th) * r, y, Math.sin(th) * r, _c, 0.22 + Math.random() * 0.4);
+}
+
+/* 明亮银心核心 */
+for (let i = 0; i < 2600; i++) {
+  const r = 2.2 * Math.pow(Math.random(), 0.5);
+  const u = Math.random(), v = Math.random();
+  const th = 2 * Math.PI * u, ph = Math.acos(2 * v - 1);
+  _c.setHSL(0.115, 0.40, 0.80 + Math.random() * 0.08);
+  push(r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph) * 0.7,
+    r * Math.sin(ph) * Math.sin(th), _c, 0.45 + Math.random() * 0.6);
+}
+
+const galGeo = new THREE.BufferGeometry();
+galGeo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+galGeo.setAttribute('aColor', new THREE.Float32BufferAttribute(C, 3));
+galGeo.setAttribute('aSize', new THREE.Float32BufferAttribute(S, 1));
+const galMat = galaxyMaterial(0.96);
+const galaxyPts = new THREE.Points(galGeo, galMat);
+galaxyPts.renderOrder = 1;
+galaxyPts.frustumCulled = false;
+scene.add(galaxyPts);
+
+/* 盘面整体光晕 */
+const diskGlow = new THREE.Mesh(
+  new THREE.PlaneGeometry(DISK_R * 2.25, DISK_R * 2.25),
+  new THREE.MeshBasicMaterial({
+    map: diskGlowTexture(), transparent: true, opacity: 0.9,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false
+  })
+);
+diskGlow.rotation.x = -Math.PI / 2;
+diskGlow.position.y = -0.12;
+diskGlow.renderOrder = 0;
+scene.add(diskGlow);
+
+/* ---------- 尘埃带（D 键）：沿旋臂内侧的暗色颗粒 ---------- */
+const DP = [], DC = [], DS = [];
+function pushDust(x, y, z, size) {
+  DP.push(x, y, z);
+  DC.push(0.20, 0.09, 0.05);
+  DS.push(size);
+}
+for (const arm of ARMS) {
+  const n = Math.round(2600 * (arm.bright > 0.9 ? 1 : 0.62));
+  for (let i = 0; i < n; i++) {
+    const r = 7 + Math.pow(Math.random(), 0.7) * (DISK_R - 8);
+    const th = arm.offset + Math.log(r / 4.2) * 1.75 - 0.04 + gauss() * 0.022;
+    const rr = r + gauss() * (0.5 + r * 0.012);
+    const x = Math.cos(th) * rr, z = Math.sin(th) * rr;
+    pushDust(x, gauss() * 0.22, z, 0.6 + Math.random() * 0.9);
+  }
+}
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute('position', new THREE.Float32BufferAttribute(DP, 3));
+dustGeo.setAttribute('aColor', new THREE.Float32BufferAttribute(DC, 3));
+dustGeo.setAttribute('aSize', new THREE.Float32BufferAttribute(DS, 1));
+const dustMat = galaxyMaterial(0.42);
+dustMat.blending = THREE.NormalBlending;
+const dustPts = new THREE.Points(dustGeo, dustMat);
+dustPts.renderOrder = 3;
+dustPts.frustumCulled = false;
+scene.add(dustPts);
+
+/* ---------- 旋臂高亮（A 键） ---------- */
+const armGroup = new THREE.Group();
+armGroup.visible = false;
+for (const arm of ARMS) {
+  const pts = [];
+  for (let i = 0; i <= 160; i++) {
+    const r = 5 + (i / 160) * (DISK_R - 4);
+    const th = arm.offset + Math.log(r / 4.2) * 1.75;
+    pts.push(new THREE.Vector3(Math.cos(th) * r, 0.06, Math.sin(th) * r));
+  }
+  const line = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({
+      color: arm.bright > 0.9 ? 0xb9e2ff : 0x94c2f0,
+      transparent: true, opacity: 0.8,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  armGroup.add(line);
+}
+{
+  const armLabelDefs = [
+    ['英仙臂', 0.0, 47.5, '#d6ecff'], ['盾牌-半人马臂', Math.PI, 43.5, '#d6ecff'],
+    ['人马臂', Math.PI * 0.5, 40.5, '#aecdf0'], ['矩尺臂', Math.PI * 1.5, 44.5, '#aecdf0']
+  ];
+  for (const [text, off, lr, color] of armLabelDefs) {
+    const th = off + Math.log(lr / 4.2) * 1.75;
+    const lb = makeLabel(text, color);
+    lb.position.set(Math.cos(th) * (lr + 2.5), 1.4, Math.sin(th) * (lr + 2.5));
+    armGroup.add(lb); allLabels.push(lb);
+  }
+}
+scene.add(armGroup);
+
+/* ---------- 中央棒轮廓（G 键） ---------- */
+const barGroup = new THREE.Group();
+barGroup.visible = false;
+{
+  const pts = [];
+  for (let i = 0; i <= 160; i++) {
+    const a = (i / 160) * Math.PI * 2;
+    const bx = Math.cos(a) * (BAR_HALF + 1.4);
+    const bz = Math.sin(a) * 4.6;
+    const [x, z] = barRotate(bx, bz);
+    pts.push(new THREE.Vector3(x, 0.1, z));
+  }
+  barGroup.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({
+      color: 0xffd6a0, transparent: true, opacity: 0.5,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  ));
+  const barLabel = makeLabel('中央棒 · 长约 2.5 万光年', '#ffe2b8');
+  const [lx, lz] = barRotate(0, 4.6 + 1.6);
+  barLabel.position.set(lx, 1.2, lz);
+  barGroup.add(barLabel); allLabels.push(barLabel);
+}
+scene.add(barGroup);
+
+/* ---------- 距离环（O 键） ---------- */
+const ringGroup = new THREE.Group();
+{
+  for (let ring = 1; ring <= 5; ring++) {
+    const r = ring * 10;
+    const pts = [];
+    for (let i = 0; i <= 240; i++) {
+      const a = (i / 240) * Math.PI * 2;
+      pts.push(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+    }
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineDashedMaterial({
+        color: 0x5f8fc8, transparent: true, opacity: 0.34,
+        dashSize: 1.6, gapSize: 2.2, depthWrite: false
+      })
+    );
+    line.computeLineDistances();
+    ringGroup.add(line);
+
+    if (ring % 2 === 0) {
+      const lb = makeLabel(ring === 2 ? '2 万光年' : ring === 4 ? '4 万光年' : '5 万光年', '#7ea8d8');
+      lb.position.set(Math.cos(2.35) * r, 0.8, Math.sin(2.35) * r);
+      ringGroup.add(lb); allLabels.push(lb);
+    }
+  }
+}
+scene.add(ringGroup);
+
+/* ---------- 银晕（H 键）：稀疏老年恒星 + 稀薄热气体 ---------- */
+const haloGroup = new THREE.Group();
+haloGroup.visible = false;
+{
+  const HP = [], HC = [], HS = [];
+  for (let i = 0; i < 10000; i++) {
+    const r = 13 + Math.pow(Math.random(), 0.55) * (HALO_R - 13);
+    const u = Math.random(), v = Math.random();
+    const th = 2 * Math.PI * u, ph = Math.acos(2 * v - 1);
+    HP.push(r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph) * 0.92, r * Math.sin(ph) * Math.sin(th));
+    _c.setHSL(0.58 + Math.random() * 0.04, 0.24, 0.4 + Math.random() * 0.22);
+    HC.push(_c.r, _c.g, _c.b);
+    HS.push(0.3 + Math.random() * 0.6);
+  }
+  const hg = new THREE.BufferGeometry();
+  hg.setAttribute('position', new THREE.Float32BufferAttribute(HP, 3));
+  hg.setAttribute('aColor', new THREE.Float32BufferAttribute(HC, 3));
+  hg.setAttribute('aSize', new THREE.Float32BufferAttribute(HS, 1));
+  const hm = galaxyMaterial(0.35);
+  haloGroup.add(new THREE.Points(hg, hm));
+
+  // 稀薄热气体体积
+  haloGroup.add(new THREE.Mesh(
+    new THREE.SphereGeometry(HALO_R, 40, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0x2b4f8f, transparent: true, opacity: 0.02,
+      side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  ));
+
+  const haloLabel = makeLabel('银晕 · 球状星团 / 热气体 / 暗物质', '#9dc0ff');
+  haloLabel.position.set(0, HALO_R * 0.86, 0);
+  haloGroup.add(haloLabel); allLabels.push(haloLabel);
+}
+scene.add(haloGroup);
+
+/* ---------- 球状星团（K 键） ---------- */
+const globGroup = new THREE.Group();
+globGroup.visible = false;
+{
+  const tex = glowTexture('#dce9ff', 'rgba(130,170,255,0.12)');
+  for (let i = 0; i < 54; i++) {
+    const r = 16 + Math.pow(Math.random(), 0.5) * (HALO_R - 18);
+    const dir = new THREE.Vector3(
+      Math.sin(Math.random() * Math.PI * 2), 0, Math.cos(Math.random() * Math.PI * 2)
+    ).multiplyScalar(1).normalize();
+    const g = new THREE.Group();
+    g.position.set(dir.x * r, gauss() * r * 0.55, dir.z * r);
+    const s = glowSprite(tex, 1.5 + Math.random() * 1.4);
+    s.material.opacity = 0.62;
+    g.add(s);
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16 + Math.random() * 0.22, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xeaf2ff })
+    );
+    g.add(core);
+    globGroup.add(g);
+  }
+  const gl = makeLabel('球状星团 · 约 150 个', '#d6e6ff');
+  gl.position.set(0, -HALO_R * 0.55, HALO_R * 0.35);
+  globGroup.add(gl); allLabels.push(gl);
+}
+scene.add(globGroup);
+
+/* ---------- 恒星形成区（F 键）：旋臂上的粉红 HII 区 ---------- */
+const hiiGroup = new THREE.Group();
+hiiGroup.visible = false;
+const hiiData = [];
+{
+  const tex = glowTexture('#ffc2dc', 'rgba(255,110,170,0.18)');
+  for (let i = 0; i < 150; i++) {
+    const arm = ARMS[Math.floor(Math.random() * ARMS.length)];
+    const r = 7 + Math.pow(Math.random(), 0.65) * (DISK_R - 9);
+    const th = arm.offset + Math.log(r / 4.2) * 1.75 + gauss() * 0.05;
+    const sp = glowSprite(tex, 3.2 + Math.random() * 4.6);
+    sp.material.opacity = 0.6 + Math.random() * 0.3;
+    sp.position.set(Math.cos(th) * r, gauss() * 0.2, Math.sin(th) * r);
+    hiiGroup.add(sp);
+    hiiData.push({ sp, r, a0: th, baseScale: sp.scale.x });
+  }
+  const hl = makeLabel('恒星形成区 · 电离氢区', '#ffb2d2');
+  hl.position.set(DISK_R * 0.74, 4.5, DISK_R * 0.62);
+  hiiGroup.add(hl); allLabels.push(hl);
+}
+scene.add(hiiGroup);
+
+/* ---------- 银河磁场（M 键）：沿旋臂的磁场线 ---------- */
+const magGroup = new THREE.Group();
+magGroup.visible = false;
+{
+  for (const arm of ARMS) {
+    for (let k = 0; k < 3; k++) {
+      const off = (k - 1) * 1.25;
+      const yOff = (k - 1) * 0.55;
+      const pts = [];
+      for (let i = 0; i <= 120; i++) {
+        const r = 8 + (i / 120) * (DISK_R - 10);
+        const th = arm.offset + Math.log(r / 4.2) * 1.75 + off / r;
+        pts.push(new THREE.Vector3(
+          Math.cos(th) * r, Math.sin(i * 0.22 + k) * 0.28 + yOff, Math.sin(th) * r
+        ));
+      }
+      magGroup.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({
+          color: 0x6fa8ff, transparent: true, opacity: 0.26,
+          blending: THREE.AdditiveBlending, depthWrite: false
+        })
+      ));
+    }
+  }
+  const ml = makeLabel('银河系大尺度磁场（示意）', '#8fc0ff');
+  ml.position.set(-DISK_R * 0.78, 9, -DISK_R * 0.72);
+  magGroup.add(ml); allLabels.push(ml);
+}
+scene.add(magGroup);
+
+/* ---------- 盘面翘曲（W 键） ---------- */
+const warpGroup = new THREE.Group();
+warpGroup.visible = false;
+{
+  for (const r of [20, 27, 34, 41, 48]) {
+    const pts = [];
+    const amp = 5.4 * Math.pow(r / DISK_R, 2.3);
+    for (let i = 0; i <= 200; i++) {
+      const a = (i / 200) * Math.PI * 2;
+      pts.push(new THREE.Vector3(Math.cos(a) * r, amp * Math.cos(a), Math.sin(a) * r));
+    }
+    warpGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({
+        color: 0x7fb6ff, transparent: true, opacity: 0.4,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    ));
+  }
+  const wl = makeLabel('银盘外缘翘曲（示意）', '#9fc8ff');
+  wl.position.set(DISK_R * 0.55, 7.2, DISK_R * 0.55);
+  warpGroup.add(wl); allLabels.push(wl);
+}
+scene.add(warpGroup);
+
+/* ---------- 比例尺（B 键） ---------- */
+const scaleGroup = new THREE.Group();
+scaleGroup.visible = false;
+{
+  const z = -(DISK_R + 9);
+  const mk = (x1, y1, z1, x2, y2, z2) => new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(x1, y1, z1), new THREE.Vector3(x2, y2, z2)
+    ]),
+    new THREE.LineBasicMaterial({
+      color: 0x8fb8e8, transparent: true, opacity: 0.7, depthWrite: false
+    })
+  );
+  scaleGroup.add(mk(0, 0.2, z, DISK_R, 0.2, z));
+  for (let i = 0; i <= 5; i++) {
+    const x = (i / 5) * DISK_R;
+    scaleGroup.add(mk(x, 0.2, z, x, 0.2, z - 1.6));
+    const txt = i === 0 ? '0' : (i === 5 ? '5 万光年' : (i / 2) + ' 万');
+    const lb = makeLabel(txt, '#a8c8e8');
+    lb.position.set(x, 0.4, z - 4.4);
+    scaleGroup.add(lb); allLabels.push(lb);
+  }
+  const cap = makeLabel('比例尺（银道面内）', '#8fb8e8');
+  cap.position.set(DISK_R / 2, 3.2, z - 4.4);
+  scaleGroup.add(cap); allLabels.push(cap);
+}
+scene.add(scaleGroup);
+
+/* ---------- 太阳位置（N 键） ---------- */
+const sunPivot = new THREE.Group();
+const sunMarker = new THREE.Group();
+{
+  const linePts = [];
+  for (let i = 0; i <= 60; i++) {
+    const x = (i / 60) * SUN_R;
+    linePts.push(new THREE.Vector3(x, 0.1, 0));
+  }
+  const sunLine = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(linePts),
+    new THREE.LineDashedMaterial({
+      color: 0xbfe0ff, transparent: true, opacity: 0.4,
+      dashSize: 1.4, gapSize: 1.6, depthWrite: false
+    })
+  );
+  sunLine.computeLineDistances();
+  sunPivot.add(sunLine);
+
+  sunMarker.position.set(SUN_R, 0.35, 0);
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(0.42, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0xfff2c4 })
+  );
+  sunMarker.add(core);
+  registerBody('sun', core, 0.42);
+
+  const tex = glowTexture('#fff3c8', 'rgba(255,214,130,0.2)');
+  const halo1 = glowSprite(tex, 4.6); halo1.material.opacity = 0.9;
+  const halo2 = glowSprite(tex, 9.0); halo2.material.opacity = 0.35;
+  sunMarker.add(halo1, halo2);
+
+  const sunLabel = makeLabel('太阳 · 猎户臂 · 2.6 万光年', '#ffeaa8');
+  sunLabel.position.set(0, 2.4, 0);
+  sunMarker.add(sunLabel); allLabels.push(sunLabel);
+
+  sunPivot.add(sunMarker);
+  sunPivot.position.y = 0;
+}
+scene.add(sunPivot);
+
+let sgrGlow = null;
+/* ---------- 银心黑洞标记（可点击） ---------- */
+{
+  const coreHit = new THREE.Mesh(
+    new THREE.SphereGeometry(2.2, 16, 16),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  registerBody('sgra', coreHit, 2.2);
+  scene.add(coreHit);
+
+  const sgrTex = glowTexture('#fff0cf', 'rgba(255,190,110,0.16)');
+  sgrGlow = glowSprite(sgrTex, 16);
+  sgrGlow.material.opacity = 0.9;
+  scene.add(sgrGlow);
+}
+
+/* ---------- 背景恒星 ---------- */
+{
+  const N = 6000;
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const u = Math.random(), v = Math.random();
+    const th = 2 * Math.PI * u, ph = Math.acos(2 * v - 1);
+    const r = 700 + Math.random() * 1200;
+    pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+    pos[i * 3 + 1] = r * Math.cos(ph);
+    pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    const b = 0.5 + Math.random() * 0.5;
+    col[i * 3] = b; col[i * 3 + 1] = b * 0.94; col[i * 3 + 2] = b;
+  }
+  const bg = new THREE.BufferGeometry();
+  bg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  bg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const bgPts = new THREE.Points(bg, new THREE.PointsMaterial({
+    size: 1.6, vertexColors: true, transparent: true, opacity: 0.85,
+    sizeAttenuation: true, depthWrite: false
+  }));
+  bgPts.frustumCulled = false;
+  scene.add(bgPts);
+}
+
+/* ---------- 补充可点击天体（中央棒 / 旋臂 / 尘埃带 / 银晕 / 恒星形成区） ---------- */
+{
+  const hit = (id, x, y, z, rad) => {
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(rad, 10, 10),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    m.position.set(x, y, z);
+    m.userData.bodyId = id;
+    clickable.push(m);
+    scene.add(m);
+  };
+  const [bx, bz] = barRotate(BAR_HALF * 0.92, 0);
+  hit('bar', bx, 0, bz, 2.6);
+  hit('arm', 26, 0.4, -33, 2.6);
+  hit('dust', -18, 0.3, 27, 2.6);
+  hit('halo', 0, HALO_R * 0.72, 0, 3.2);
+  hit('hii', -31, 0.4, -20, 2.4);
+  hit('milkyway', 0, -BULGE_R * 1.6, 0, 3.0);
+}
+
+/* ---------- 悬停 / 选中高亮环 ---------- */
+const highlight = new THREE.Mesh(
+  new THREE.RingGeometry(1, 1.16, 48),
+  new THREE.MeshBasicMaterial({
+    color: 0xcfe6ff, transparent: true, opacity: 0,
+    side: THREE.DoubleSide, depthWrite: false
+  })
+);
+highlight.visible = false;
+scene.add(highlight);
+
+/* ---------- 相机巡航路径 ---------- */
+const pathPoints = [
+  new THREE.Vector3(0, 118, 150),
+  new THREE.Vector3(76, 54, 106),
+  new THREE.Vector3(98, 28, -44),
+  new THREE.Vector3(24, 24, -136),
+  new THREE.Vector3(-80, 48, -106),
+  new THREE.Vector3(-106, 96, 34),
+  new THREE.Vector3(-36, 136, 80)
+];
+const posCurve = new THREE.CatmullRomCurve3(pathPoints, true, 'catmullrom', 0.5);
+const ORIGIN = new THREE.Vector3(0, 0, 0);
+const CRUISE_LOOK = new THREE.Vector3(0, -18, 0);
+const _v1 = new THREE.Vector3();
+
+/* ---------- 交互状态 ---------- */
+let mode = 'cruise';
+let paused = false;
+let speedFactor = 1;
+let t = 0;
+let selectedId = null;
+let hoveredId = null;
+let followTarget = null;
+const LOOP_SECONDS = 78;
+let simTime = 0;
+let labelsVisible = true;
+let spinOn = true;
+let shearOn = false;
+let spinAngle = 0;
+let shearAngle = 0;
+let fly = null;
+
+const SUN_OMEGA = 1.55 / (0.62 + SUN_R * 0.105);
+const SUN_A0 = -0.95;
+
+/* ---------- 主循环 ---------- */
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const eff = paused ? 0 : dt * speedFactor;
+  simTime += dt;
+
+  if (spinOn) spinAngle += eff * 0.045;
+  if (shearOn) shearAngle += eff * 0.14;
+
+  galMat.uniforms.uSpin.value = spinAngle;
+  galMat.uniforms.uShear.value = shearAngle;
+  dustMat.uniforms.uSpin.value = spinAngle;
+  dustMat.uniforms.uShear.value = shearAngle;
+  haloGroup.children[0].material.uniforms.uSpin.value = spinAngle;
+
+  // 太阳随银盘公转
+  const sunAng = SUN_A0 + spinAngle * SUN_OMEGA +
+    shearAngle * Math.max(SUN_OMEGA - 0.62, 0);
+  sunPivot.rotation.y = -sunAng;
+
+  // 恒星形成区跟随差分旋转
+  if (hiiGroup.visible) {
+    for (const h of hiiData) {
+      const om = 1.55 / (0.62 + h.r * 0.105);
+      const ang = h.a0 + spinAngle * om + shearAngle * Math.max(om - 0.62, 0);
+      h.sp.position.x = Math.cos(ang) * h.r;
+      h.sp.position.z = Math.sin(ang) * h.r;
+    }
+  }
+
+  // 银心呼吸感
+  const pulse = 0.5 + 0.5 * Math.sin(simTime * 0.8);
+  if (sgrGlow) sgrGlow.material.opacity = 0.78 + pulse * 0.18;
+  diskGlow.material.opacity = 0.86 + pulse * 0.06;
+
+  if (fly) {
+    fly.t += dt;
+    const k = Math.min(1, fly.t / fly.dur);
+    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    camera.position.lerpVectors(fly.from, fly.to, e);
+    camera.lookAt(ORIGIN);
+    controls.target.lerp(ORIGIN, 0.2);
+    if (k >= 1) {
+      fly = null;
+      controls.enabled = true;
+      controls.update();
+    }
+  } else if (mode === 'cruise') {
+    t = (t + eff / LOOP_SECONDS) % 1;
+    camera.position.copy(posCurve.getPointAt(t));
+    camera.lookAt(CRUISE_LOOK);
+    controls.target.copy(ORIGIN);
+  } else {
+    if (followTarget) { followTarget.getWorldPosition(_v1); controls.target.lerp(_v1, 0.08); }
+    else { controls.target.lerp(ORIGIN, 0.06); }
+    controls.update();
+  }
+
+  allLabels.forEach(l => {
+    l.getWorldPosition(_v1);
+    const d = _v1.distanceTo(camera.position);
+    l.visible = labelsVisible && d > 2.5;
+    const s = THREE.MathUtils.clamp(d * 0.022, 0.7, 4.5);
+    l.scale.set(l.userData.aspect * s, s, 1);
+  });
+
+  updateHighlight();
+  renderer.render(scene, camera);
+}
+
+function updateHighlight() {
+  const id = selectedId || hoveredId;
+  if (!id) { highlight.visible = false; return; }
+  const b = bodyMesh.get(id);
+  if (!b) { highlight.visible = false; return; }
+  b.mesh.getWorldPosition(_v1);
+  highlight.position.copy(_v1);
+  highlight.lookAt(camera.position);
+  const sc = Math.max(b.radius * 3.0, 0.6);
+  highlight.scale.set(sc, sc, sc);
+  highlight.material.opacity = selectedId ? 0.75 : 0.35;
+  highlight.visible = true;
+}
+
+/* ---------- 视角切换 ---------- */
+function kbd(text) {
+  const k = document.createElement('kbd');
+  k.textContent = text;
+  return k;
+}
+function setBtn(btn, text, key) {
+  btn.textContent = text;
+  if (key) btn.appendChild(kbd(key));
+}
+function enterFree() {
+  if (mode === 'free') return;
+  mode = 'free';
+  controls.target.copy(ORIGIN);
+  controls.enabled = true;
+  setBtn(btnView, '自动巡航', 'V');
+}
+function enterCruise() {
+  if (mode === 'cruise' && !fly) return;
+  mode = 'cruise';
+  fly = null;
+  controls.enabled = false;
+  followTarget = null;
+  t = 0;
+  setBtn(btnView, '自由视角', 'V');
+}
+function flyTo(x, y, z, dur = 1.7) {
+  enterFree();
+  fly = { from: camera.position.clone(), to: new THREE.Vector3(x, y, z), t: 0, dur };
+  controls.enabled = false;
+}
+
+/* ---------- 面板 ---------- */
+const panel = document.getElementById('panel');
+const pUnit = document.getElementById('p-unit');
+const pName = document.getElementById('p-name');
+const pDot = document.getElementById('p-dot');
+const pDesc = document.getElementById('p-desc');
+const pFacts = document.getElementById('p-facts');
+function showPanel(id) {
+  const b = bodyInfo.get(id);
+  if (!b) return;
+  pUnit.textContent = b.kind + '  ·  ' + b.en;
+  pName.textContent = b.name;
+  pDot.style.background = b.color; pDot.style.color = b.color;
+  pDesc.textContent = b.desc;
+  pFacts.innerHTML = '';
+  b.facts.forEach(f => {
+    const box = document.createElement('div');
+    const k = document.createElement('div'); k.className = 'fk'; k.textContent = f[0];
+    const v = document.createElement('strong'); v.className = 'fv'; v.textContent = f[1];
+    box.appendChild(k); box.appendChild(v); pFacts.appendChild(box);
+  });
+  panel.classList.add('show');
+}
+function hidePanel() { panel.classList.remove('show'); }
+function clearSelection() { selectedId = null; followTarget = null; hidePanel(); }
+function selectBody(id) {
+  selectedId = id; showPanel(id); enterFree();
+  const b = bodyMesh.get(id); followTarget = b ? b.mesh : null;
+}
+
+/* ---------- 点击 / 悬停拾取 ---------- */
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+function setMouse(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+}
+function pickBody() {
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(clickable, false);
+  const hit = hits.find(h => {
+    let o = h.object;
+    while (o) { if (!o.visible) return false; o = o.parent; }
+    return true;
+  });
+  return hit ? hit.object.userData.bodyId : null;
+}
+let downX = 0, downY = 0, moved = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  downX = e.clientX; downY = e.clientY; moved = 0;
+  if (mode === 'cruise') enterFree();
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  moved += Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
+  if (moved < 4) {
+    setMouse(e);
+    const id = pickBody();
+    hoveredId = id;
+    renderer.domElement.style.cursor = id ? 'pointer' : 'grab';
+  }
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (moved < 6) {
+    setMouse(e);
+    const id = pickBody();
+    if (id) selectBody(id); else clearSelection();
+  }
+});
+
+/* ---------- 提示徽章 ---------- */
+const badge = document.getElementById('flash-badge');
+const badgeText = document.getElementById('fb-text');
+let badgeTimer = null;
+function flash(text) {
+  badgeText.textContent = text;
+  badge.classList.add('show');
+  clearTimeout(badgeTimer);
+  badgeTimer = setTimeout(() => badge.classList.remove('show'), 2600);
+}
+
+/* ---------- 按钮（共 20 个操作键） ---------- */
+const btnPause = document.getElementById('btn-pause');
+const btnSpeed = document.getElementById('btn-speed');
+const btnView = document.getElementById('btn-view');
+const btnTop = document.getElementById('btn-top');
+const btnEdge = document.getElementById('btn-edge');
+const btnRings = document.getElementById('btn-rings');
+const btnLabels = document.getElementById('btn-labels');
+const btnArms = document.getElementById('btn-arms');
+const btnBar = document.getElementById('btn-bar');
+const btnDust = document.getElementById('btn-dust');
+const btnSpin = document.getElementById('btn-spin');
+const btnShear = document.getElementById('btn-shear');
+const btnHalo = document.getElementById('btn-halo');
+const btnGlob = document.getElementById('btn-glob');
+const btnHii = document.getElementById('btn-hii');
+const btnMag = document.getElementById('btn-mag');
+const btnSun = document.getElementById('btn-sun');
+const btnWarp = document.getElementById('btn-warp');
+const btnScale = document.getElementById('btn-scale');
+const btnReset = document.getElementById('btn-reset');
+
+btnPause.addEventListener('click', () => {
+  paused = !paused;
+  setBtn(btnPause, paused ? '播放' : '暂停', '␣');
+  btnPause.classList.toggle('on', paused);
+});
+
+btnSpeed.addEventListener('click', () => {
+  speedFactor = speedFactor === 1 ? 2 : speedFactor === 2 ? 4 : 1;
+  setBtn(btnSpeed, '速度 ×' + speedFactor, 'S');
+});
+
+btnView.addEventListener('click', () => {
+  if (mode === 'cruise') enterFree(); else enterCruise();
+});
+
+btnTop.addEventListener('click', () => {
+  flyTo(0, 182, 0.01);
+  flash('俯视 · 银道面正视');
+});
+
+btnEdge.addEventListener('click', () => {
+  flyTo(0, 3.5, 168);
+  flash('侧视 · 薄盘与银晕的厚度对比');
+});
+
+btnRings.addEventListener('click', () => {
+  ringGroup.visible = !ringGroup.visible;
+  btnRings.classList.toggle('on', ringGroup.visible);
+});
+
+btnLabels.addEventListener('click', () => {
+  labelsVisible = !labelsVisible;
+  allLabels.forEach(l => { l.visible = labelsVisible; });
+  btnLabels.classList.toggle('on', labelsVisible);
+});
+
+btnArms.addEventListener('click', () => {
+  armGroup.visible = !armGroup.visible;
+  btnArms.classList.toggle('on', armGroup.visible);
+  if (armGroup.visible) flash('旋臂 · 盾牌-半人马臂 / 矩尺臂 / 人马臂 / 英仙臂');
+});
+
+btnBar.addEventListener('click', () => {
+  barGroup.visible = !barGroup.visible;
+  btnBar.classList.toggle('on', barGroup.visible);
+  if (barGroup.visible) flash('中央棒 · 长约 2.5 万光年，与太阳连线约 27°');
+});
+
+btnDust.addEventListener('click', () => {
+  dustPts.visible = !dustPts.visible;
+  btnDust.classList.toggle('on', dustPts.visible);
+});
+
+btnSpin.addEventListener('click', () => {
+  spinOn = !spinOn;
+  btnSpin.classList.toggle('on', spinOn);
+});
+
+btnShear.addEventListener('click', () => {
+  shearOn = !shearOn;
+  if (!shearOn) shearAngle = 0;
+  btnShear.classList.toggle('on', shearOn);
+  if (shearOn) flash('差分自转 · 内圈快 / 外圈慢 → 旋臂逐渐缠绕');
+});
+
+btnHalo.addEventListener('click', () => {
+  haloGroup.visible = !haloGroup.visible;
+  btnHalo.classList.toggle('on', haloGroup.visible);
+  if (haloGroup.visible) flash('银晕 · 球状星团 / 百万度热气体 / 暗物质');
+});
+
+btnGlob.addEventListener('click', () => {
+  globGroup.visible = !globGroup.visible;
+  btnGlob.classList.toggle('on', globGroup.visible);
+  if (globGroup.visible) flash('球状星团 · 银河系约 150 个，多分布在银晕中');
+});
+
+btnHii.addEventListener('click', () => {
+  hiiGroup.visible = !hiiGroup.visible;
+  btnHii.classList.toggle('on', hiiGroup.visible);
+  if (hiiGroup.visible) flash('恒星形成区 · 电离氢（HII）区的粉红发射');
+});
+
+btnMag.addEventListener('click', () => {
+  magGroup.visible = !magGroup.visible;
+  btnMag.classList.toggle('on', magGroup.visible);
+  if (magGroup.visible) flash('银河磁场 · 沿旋臂方向的大尺度磁场线（示意）');
+});
+
+btnSun.addEventListener('click', () => {
+  sunPivot.visible = !sunPivot.visible;
+  btnSun.classList.toggle('on', sunPivot.visible);
+});
+
+btnWarp.addEventListener('click', () => {
+  warpGroup.visible = !warpGroup.visible;
+  btnWarp.classList.toggle('on', warpGroup.visible);
+  if (warpGroup.visible) flash('盘面翘曲 · 外缘银盘在垂直方向呈 S 形起伏（示意）');
+});
+
+btnScale.addEventListener('click', () => {
+  scaleGroup.visible = !scaleGroup.visible;
+  btnScale.classList.toggle('on', scaleGroup.visible);
+});
+
+btnReset.addEventListener('click', () => {
+  clearSelection();
+  paused = false;
+  speedFactor = 1;
+  spinAngle = 0;
+  shearAngle = 0;
+  setBtn(btnPause, '暂停', '␣');
+  btnPause.classList.remove('on');
+  setBtn(btnSpeed, '速度 ×1', 'S');
+  enterCruise();
+});
+
+document.getElementById('panel-close').addEventListener('click', clearSelection);
+
+/* ---------- 键盘（共 20 个操作键） ---------- */
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); btnPause.click(); }
+  else if (e.code === 'KeyS') { btnSpeed.click(); }
+  else if (e.code === 'KeyV') { btnView.click(); }
+  else if (e.code === 'KeyP') { btnTop.click(); }
+  else if (e.code === 'KeyX') { btnEdge.click(); }
+  else if (e.code === 'KeyO') { btnRings.click(); }
+  else if (e.code === 'KeyL') { btnLabels.click(); }
+  else if (e.code === 'KeyA') { btnArms.click(); }
+  else if (e.code === 'KeyG') { btnBar.click(); }
+  else if (e.code === 'KeyD') { btnDust.click(); }
+  else if (e.code === 'KeyC') { btnSpin.click(); }
+  else if (e.code === 'KeyT') { btnShear.click(); }
+  else if (e.code === 'KeyH') { btnHalo.click(); }
+  else if (e.code === 'KeyK') { btnGlob.click(); }
+  else if (e.code === 'KeyF') { btnHii.click(); }
+  else if (e.code === 'KeyM') { btnMag.click(); }
+  else if (e.code === 'KeyN') { btnSun.click(); }
+  else if (e.code === 'KeyW') { btnWarp.click(); }
+  else if (e.code === 'KeyB') { btnScale.click(); }
+  else if (e.code === 'KeyR') { btnReset.click(); }
+  else if (e.code === 'Escape') { clearSelection(); }
+});
+
+/* ---------- 启动 ---------- */
+camera.position.copy(pathPoints[0]);
+camera.lookAt(ORIGIN);
+animate();
+setTimeout(() => {
+  const ld = document.getElementById('loader');
+  if (ld) ld.classList.add('hide');
+}, 450);
+</script>
+</body>
+</html>
