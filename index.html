@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>深空档案 · 天文 3D 演示索引</title>
+<style>
+  :root {
+    --bg: #04060b;
+    --ink: #e9f6fb;
+    --muted: #8aa6b8;
+    --dim: #5c7788;
+    --cyan: #79e0f2;
+    --amber: #ffbe86;
+    --line: rgba(130, 205, 225, .13);
+    --line-strong: rgba(130, 205, 225, .32);
+    --num: "SF Mono", "Cascadia Mono", Consolas, monospace;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    min-height: 100%;
+    background:
+      radial-gradient(1200px 720px at 72% -12%, rgba(52, 132, 180, .20), transparent 62%),
+      radial-gradient(1000px 640px at 4% 108%, rgba(112, 74, 172, .13), transparent 62%),
+      var(--bg);
+    color: var(--ink);
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding-bottom: 72px;
+  }
+
+  #stars {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .veil {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 40%, transparent 40%, rgba(2, 5, 9, .55) 100%);
+  }
+
+  /* ---------- 顶栏 ---------- */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    height: 50px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    padding: 0 clamp(18px, 4vw, 56px);
+    border-bottom: 1px solid var(--line);
+    background: rgba(5, 9, 14, .72);
+    backdrop-filter: blur(14px);
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: 13.5px;
+    letter-spacing: .18em;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .brand .mark {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--cyan);
+    box-shadow: 0 0 14px var(--cyan);
+    align-self: center;
+  }
+
+  .brand em {
+    font-style: normal;
+    font-family: var(--num);
+    font-size: 10px;
+    letter-spacing: .22em;
+    color: var(--dim);
+  }
+
+  .topbar .meta {
+    font-family: var(--num);
+    font-size: 10.5px;
+    letter-spacing: .16em;
+    color: var(--dim);
+    white-space: nowrap;
+  }
+
+  /* ---------- 布局 ---------- */
+  main {
+    position: relative;
+    z-index: 2;
+    padding: 0 clamp(18px, 4vw, 56px);
+    max-width: 1180px;
+    margin: 0 auto;
+  }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    padding: clamp(56px, 9vw, 104px) 0 clamp(34px, 5vw, 54px);
+    position: relative;
+  }
+
+  .eyebrow {
+    font-family: var(--num);
+    font-size: 10.5px;
+    letter-spacing: .34em;
+    color: var(--cyan);
+    opacity: .85;
+  }
+
+  h1 {
+    margin-top: 22px;
+    font-size: clamp(38px, 6.6vw, 74px);
+    line-height: 1.04;
+    font-weight: 700;
+    letter-spacing: -.02em;
+  }
+
+  h1 .thin {
+    font-weight: 300;
+    color: var(--muted);
+  }
+
+  .lede {
+    margin-top: 24px;
+    max-width: 54ch;
+    font-size: 14.5px;
+    line-height: 1.9;
+    color: var(--muted);
+  }
+
+  .stats {
+    margin-top: 40px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .stat {
+    flex: 1 1 150px;
+    padding: 18px 22px 17px 0;
+    border-right: 1px solid var(--line);
+  }
+
+  .stat:last-child { border-right: 0; }
+  .stat:not(:first-child) { padding-left: 22px; }
+
+  .stat b {
+    display: block;
+    font-family: var(--num);
+    font-size: 26px;
+    font-weight: 500;
+    letter-spacing: -.01em;
+    color: var(--ink);
+  }
+
+  .stat b span { font-size: 12px; color: var(--dim); margin-left: 4px; }
+
+  .stat i {
+    display: block;
+    margin-top: 7px;
+    font-style: normal;
+    font-size: 11.5px;
+    letter-spacing: .1em;
+    color: var(--dim);
+  }
+
+  /* ---------- 工具栏 ---------- */
+  .toolbar {
+    position: sticky;
+    top: 50px;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 13px 0 15px;
+    margin-top: 6px;
+    background: rgba(4, 6, 11, .96);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  .toolbar::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 20px;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(4, 6, 11, .96), rgba(4, 6, 11, 0));
+  }
+
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .chip {
+    appearance: none;
+    font-family: inherit;
+    font-size: 12px;
+    letter-spacing: .06em;
+    color: var(--muted);
+    padding: 7px 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .015);
+    cursor: pointer;
+    transition: color .2s, border-color .2s, background .2s;
+  }
+
+  .chip span {
+    font-family: var(--num);
+    font-size: 9.5px;
+    margin-left: 6px;
+    color: var(--dim);
+    vertical-align: 1px;
+  }
+
+  .chip:hover { color: var(--ink); border-color: var(--line-strong); }
+
+  .chip[aria-pressed="true"] {
+    color: #04222a;
+    border-color: transparent;
+    background: var(--cyan);
+    font-weight: 600;
+  }
+
+  .chip[aria-pressed="true"] span { color: rgba(4, 34, 42, .6); }
+
+  .chip:focus-visible,
+  .search input:focus-visible,
+  .row-link:focus-visible,
+  .random:focus-visible {
+    outline: 2px solid var(--cyan);
+    outline-offset: 3px;
+  }
+
+  .tools { display: flex; align-items: center; gap: 10px; }
+
+  .search { position: relative; }
+
+  .search svg {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 13px;
+    height: 13px;
+    stroke: var(--dim);
+    fill: none;
+    stroke-width: 1.8;
+    pointer-events: none;
+  }
+
+  .search input {
+    width: 208px;
+    font-family: inherit;
+    font-size: 12.5px;
+    color: var(--ink);
+    padding: 8px 12px 8px 32px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, .03);
+    transition: border-color .2s, background .2s;
+  }
+
+  .search input::placeholder { color: var(--dim); }
+  .search input:focus { border-color: var(--line-strong); background: rgba(255, 255, 255, .055); }
+
+  .random {
+    appearance: none;
+    font-family: inherit;
+    font-size: 12px;
+    letter-spacing: .06em;
+    color: var(--ink);
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: transparent;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .2s, border-color .2s;
+  }
+
+  .random:hover { background: rgba(121, 224, 242, .1); border-color: var(--cyan); }
+
+  /* ---------- 序列表头 ---------- */
+  .legend {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 26px 0 12px;
+    border-bottom: 1px solid var(--line-strong);
+    font-family: var(--num);
+    font-size: 10px;
+    letter-spacing: .2em;
+    color: var(--dim);
+    text-transform: uppercase;
+  }
+
+  .legend .hint { letter-spacing: .1em; }
+
+  /* ---------- 列表 ---------- */
+  .ledger { list-style: none; }
+
+  .row { border-bottom: 1px solid var(--line); }
+
+  .row-link {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr) 186px 34px;
+    align-items: center;
+    gap: 18px;
+    padding: 20px 10px 20px 2px;
+    text-decoration: none;
+    color: inherit;
+    position: relative;
+    transition: background .28s ease, padding-left .28s ease;
+    animation: rise .5s cubic-bezier(.2, .8, .2, 1) both;
+    animation-delay: var(--d, 0ms);
+  }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .row-link::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 2px;
+    height: 0;
+    background: linear-gradient(180deg, var(--cyan), rgba(121, 224, 242, 0));
+    transform: translateY(-50%);
+    transition: height .3s ease;
+  }
+
+  .row-link:hover {
+    background: linear-gradient(90deg, rgba(121, 224, 242, .075), rgba(121, 224, 242, 0) 72%);
+    padding-left: 12px;
+  }
+
+  .row-link:hover::before { height: 62%; }
+
+  .idx {
+    font-family: var(--num);
+    font-size: 11px;
+    letter-spacing: .05em;
+    color: var(--dim);
+    transition: color .25s;
+  }
+
+  .row-link:hover .idx { color: var(--cyan); }
+
+  .body { display: block; min-width: 0; }
+
+  .name {
+    display: block;
+    font-size: 16.5px;
+    font-weight: 600;
+    letter-spacing: .02em;
+    line-height: 1.4;
+  }
+
+  .name em {
+    font-style: normal;
+    font-family: var(--num);
+    font-size: 10.5px;
+    font-weight: 400;
+    letter-spacing: .12em;
+    color: var(--dim);
+    margin-left: 10px;
+    white-space: nowrap;
+  }
+
+  .desc {
+    display: block;
+    margin-top: 6px;
+    font-size: 12.5px;
+    line-height: 1.72;
+    color: var(--muted);
+    max-width: 62ch;
+  }
+
+  .tag {
+    display: inline-block;
+    margin-top: 9px;
+    padding: 2px 8px;
+    font-family: var(--num);
+    font-size: 9.5px;
+    letter-spacing: .12em;
+    color: var(--cyan);
+    border: 1px solid rgba(121, 224, 242, .26);
+    border-radius: 4px;
+  }
+
+  .tag.warm { color: var(--amber); border-color: rgba(255, 190, 134, .26); }
+
+  .dist {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    text-align: right;
+  }
+
+  .dist-val {
+    font-family: var(--num);
+    font-size: 15px;
+    color: var(--ink);
+    line-height: 1;
+  }
+
+  .dist-val small {
+    font-size: 9.5px;
+    letter-spacing: .12em;
+    color: var(--dim);
+    margin-left: 5px;
+  }
+
+  .bar {
+    display: block;
+    width: 100%;
+    height: 2px;
+    background: rgba(130, 205, 225, .1);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .bar i {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, rgba(121, 224, 242, .28), var(--cyan));
+    border-radius: 2px;
+    transition: width .6s cubic-bezier(.2, .8, .2, 1);
+  }
+
+  .go {
+    font-family: var(--num);
+    font-size: 15px;
+    color: var(--dim);
+    text-align: center;
+    transition: color .25s, transform .25s;
+  }
+
+  .row-link:hover .go { color: var(--cyan); transform: translateX(4px); }
+
+  .empty {
+    padding: 70px 0;
+    text-align: center;
+    color: var(--dim);
+    font-size: 13px;
+    letter-spacing: .06em;
+  }
+
+  footer {
+    position: relative;
+    z-index: 2;
+    max-width: 1180px;
+    margin: 46px auto 0;
+    padding: 22px clamp(18px, 4vw, 56px) 0;
+    border-top: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    font-family: var(--num);
+    font-size: 10.5px;
+    letter-spacing: .1em;
+    color: var(--dim);
+  }
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width: 860px) {
+    .row-link { grid-template-columns: 40px minmax(0, 1fr) 24px; gap: 12px; }
+    .dist { display: none; }
+    .topbar .meta { display: none; }
+    .search input { width: 100%; }
+    .tools { width: 100%; }
+    .search { flex: 1; }
+    .name em { display: block; margin: 4px 0 0; }
+  }
+
+  @media (max-width: 520px) {
+    .stats { flex-direction: column; }
+    .stat { border-right: 0; border-bottom: 1px solid var(--line); padding: 14px 0; }
+    .stat:last-child { border-bottom: 0; }
+    .stat:not(:first-child) { padding-left: 0; }
+    .chip { padding: 6px 11px; font-size: 11.5px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+<div class="veil" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="brand"><span class="mark"></span>深空档案 <em>DEEP SPACE ATLAS</em></div>
+  <div class="meta">36 OBJECTS · 10⁻¹⁸ 米 → 930 亿光年</div>
+</header>
+
+<main>
+  <section class="hero">
+    <p class="eyebrow">LOCAL ARCHIVE / 2026</p>
+    <h1>从电子<br><span class="thin">到可观测宇宙</span></h1>
+    <p class="lede">
+      三十六个可交互的 3D 场景，按空间尺度从小到大排列。
+      从物质最深的一层，到直径九百三十亿光年的宇宙视界，点击任意条目即可进入对应的三维演示。
+    </p>
+    <div class="stats">
+      <div class="stat"><b>36<span>个</span></b><i>交互式场景</i></div>
+      <div class="stat"><b>15<span>颗</span></b><i>邻近恒星系统</i></div>
+      <div class="stat"><b>930<span>亿光年</span></b><i>可观测宇宙直径</i></div>
+    </div>
+  </section>
+
+  <section class="toolbar">
+    <div class="filters" id="filters" role="group" aria-label="按类别筛选"></div>
+    <div class="tools">
+      <label class="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4.2-4.2"></path></svg>
+        <input id="q" type="search" placeholder="搜索天体名称…" autocomplete="off" aria-label="搜索天体名称" />
+      </label>
+      <button class="random" id="random" type="button">随机漫游</button>
+    </div>
+  </section>
+
+  <div class="legend">
+    <span>Index / 尺度由小到大</span>
+    <span class="hint">跨越 40 个数量级 · 条长为阶梯位置</span>
+  </div>
+
+  <ol class="ledger" id="list"></ol>
+  <div class="empty" id="empty" hidden>没有匹配的天体，试试别的关键词。</div>
+</main>
+
+<footer>
+  <span>36 FILES · SINGLE-FILE HTML · 可离线打开</span>
+  <span>点击条目在新标签页中打开 3D 演示</span>
+</footer>
+
+<script>
+  const DATA = [
+    {
+      file: "electron-3d.html", zh: "电子", en: "ELECTRON",
+      cat: "micro", tag: "基本粒子 · 轻子", dVal: "10⁻¹⁸", dUnit: "米 · 尺度上限",
+      desc: "标准模型第一代带电轻子：没有可测内部结构的点粒子，自旋 ½、电荷 −1e，掌控原子、电流与光的电磁行为。"
+    },
+    {
+      file: "quark-3d.html", zh: "夸克", en: "QUARK",
+      cat: "micro", tag: "基本粒子", dVal: "10⁻¹⁸", dUnit: "米 · 尺度上限",
+      desc: "物质最深的一层：质子与中子内部由强相互作用束缚的点状基本粒子，至今没有测到内部结构。"
+    },
+    {
+      file: "photon-3d.html", zh: "光子", en: "PHOTON",
+      cat: "micro", tag: "基本粒子 · 玻色子", dVal: "点粒子", dUnit: "静止质量为零",
+      desc: "电磁相互作用的传播子：没有静止质量、没有内部结构的量子，同时是波也是粒子，承载着宇宙几乎全部的光。"
+    },
+    {
+      file: "nucleon-3d.html", zh: "核子", en: "PROTON · NEUTRON",
+      cat: "micro", tag: "质子 / 中子", dVal: "10⁻¹⁵", dUnit: "米 · 核子尺度",
+      desc: "质子 uud 与中子 udd 组成的束缚态：π 介子交换产生剩余强相互作用，把核子结合成氘核与更重的原子核。"
+    },
+    {
+      file: "atomic-nucleus-3d.html", zh: "原子核", en: "ATOMIC NUCLEUS · C-12 / U-235",
+      cat: "micro", tag: "原子核", dVal: "10⁻¹⁴", dUnit: "米 · 核尺度",
+      desc: "从碳-12 的三 α 团簇到铀-235 的中子轰击与裂变，观察质子、中子、核力、核内夸克和结合能。"
+    },
+    {
+      file: "atom-3d.html", zh: "原子", en: "ATOM",
+      cat: "micro", tag: "电子云 · 原子核", dVal: "10⁻¹⁰", dUnit: "米 · 原子直径",
+      desc: "六个电子在三个能级上铺开的概率云，包围着由六个质子和六个中子组成的碳-12 原子核。"
+    },
+    {
+      file: "molecule-3d.html", zh: "分子", en: "MOLECULE · CAFFEINE",
+      cat: "micro", tag: "分子 · 咖啡因", dVal: "约 1", dUnit: "纳米 · 尺度",
+      desc: "以咖啡因 C₈H₁₀N₄O₂ 为例：原子通过共价键拼成的稳定结构，是化学性质与生命分子的基本单元。"
+    },
+    {
+      file: "bacteria-3d.html", zh: "细菌", en: "BACTERIA",
+      cat: "micro", tag: "单细胞生命", dVal: "约 1", dUnit: "微米 · 尺度",
+      desc: "一微米里的完整生命：没有细胞核的单细胞生物，靠细胞膜、鞭毛与代谢网络独立完成生存与繁殖。"
+    },
+    {
+      file: "earth-3d.html", zh: "地球", en: "EARTH",
+      cat: "solar", tag: "岩石行星", dVal: "12,742", dUnit: "公里 · 直径",
+      desc: "我们的蓝色家园，拥有液态水海洋、板块运动与全球磁场，也是目前唯一已知存在生命的地方。"
+    },
+    {
+      file: "pluto-3d.html", zh: "冥王星", en: "PLUTO · CHARON",
+      cat: "solar", tag: "矮行星 · 双星", dVal: "39.5", dUnit: "天文单位",
+      desc: "冥王星与卡戎互相潮汐锁定，绕共同质心旋转，是柯伊伯带深处最著名的一对矮行星双星。"
+    },
+    {
+      file: "Solar-system-3D.html", zh: "太阳系", en: "SOLAR SYSTEM",
+      cat: "solar", tag: "行星系统", dVal: "120", dUnit: "天文单位 · 日球层",
+      desc: "八大行星、小行星带与柯伊伯带的立体轨道星图，太阳系尺度的全景入口。"
+    },
+    {
+      file: "proxima-centauri-3d.html", zh: "比邻星", en: "PROXIMA CENTAURI",
+      cat: "star", tag: "红矮星 · 三合星", dVal: "4.24", dUnit: "光年",
+      desc: "半人马座 α 三合星系统中最靠近太阳的成员，携带着宜居带行星比邻星 b。"
+    },
+    {
+      file: "barnards-star-3d.html", zh: "巴纳德星", en: "BARNARD'S STAR",
+      cat: "star", tag: "红矮星", dVal: "5.96", dUnit: "光年",
+      desc: "蛇夫座 V2500，自行速度最快的恒星之一，一颗古老而安静的亚矮星。"
+    },
+    {
+      file: "wolf359-star-3d.html", zh: "沃夫 359", en: "WOLF 359",
+      cat: "star", tag: "红矮星 · 耀星", dVal: "7.86", dUnit: "光年",
+      desc: "狮子座 CN Leonis，一颗极暗却频繁爆发的耀星，常被当作星际航行的想象起点。"
+    },
+    {
+      file: "lalande21185-star-3d.html", zh: "拉兰德 21185", en: "LALANDE 21185",
+      cat: "star", tag: "红矮星", dVal: "8.30", dUnit: "光年",
+      desc: "大熊座 Gliese 411，北天最明亮的红矮星之一，拥有多颗候选行星。"
+    },
+    {
+      file: "sirius-star-3d.html", zh: "天狼星", en: "SIRIUS · α CANIS MAJORIS",
+      cat: "star", tag: "双星 · 白矮星", dVal: "8.60", dUnit: "光年",
+      desc: "夜空中最亮的恒星，天狼 A 与白矮星伴星天狼 B 组成的双星系统。"
+    },
+    {
+      file: "luyten726-8-star-3d.html", zh: "吕坦 726-8", en: "LUYTEN 726-8",
+      cat: "star", tag: "双红矮星 · 耀星", dVal: "8.73", dUnit: "光年",
+      desc: "鲸鱼座双红矮星耀星系统，由 BL Ceti 与 UV Ceti 两颗成员星组成。"
+    },
+    {
+      file: "ross154-star-3d.html", zh: "罗斯 154", en: "ROSS 154 · V1216 SGR",
+      cat: "star", tag: "红矮星", dVal: "9.69", dUnit: "光年",
+      desc: "人马座 V1216 Sgr，一颗年轻活跃的红矮星，磁场活动十分剧烈。"
+    },
+    {
+      file: "ross248-star-3d.html", zh: "罗斯 248", en: "ROSS 248 · HH AND",
+      cat: "star", tag: "红矮星", dVal: "10.30", dUnit: "光年",
+      desc: "仙女座 HH And，约三万六千年后将取代比邻星，成为离太阳最近的恒星。"
+    },
+    {
+      file: "epsilon-eridani-star-3d.html", zh: "波江座 ε", en: "EPSILON ERIDANI",
+      cat: "star", tag: "橙矮星 · 碎屑盘", dVal: "10.50", dUnit: "光年",
+      desc: "天苑四，一颗年轻的橙矮星，周围环绕着结构复杂的碎屑盘与候选行星。"
+    },
+    {
+      file: "lacaille-9352-3d.html", zh: "拉卡伊 9352", en: "LACAILLE 9352 · GJ 887",
+      cat: "star", tag: "红矮星 · 多行星", dVal: "10.72", dUnit: "光年",
+      desc: "已确认四颗行星、另有一颗候选的红矮星行星系，是近邻行星研究的重点目标。"
+    },
+    {
+      file: "ross128-star-3d.html", zh: "罗斯 128", en: "ROSS 128 · FI VIR",
+      cat: "star", tag: "红矮星 · 温带行星", dVal: "11.03", dUnit: "光年",
+      desc: "一颗安静的老年红矮星，拥有位于温带的类地行星罗斯 128 b。"
+    },
+    {
+      file: "ez-aquarii-star-3d.html", zh: "宝瓶座 EZ", en: "EZ AQUARII",
+      cat: "star", tag: "三合星", dVal: "11.10", dUnit: "光年",
+      desc: "与太阳仅隔十一光年的三星系统，三颗成员全部是低质量红矮星。"
+    },
+    {
+      file: "61-cygni-star-3d.html", zh: "天鹅座 61", en: "61 CYGNI",
+      cat: "star", tag: "双星 · 历史坐标", dVal: "11.40", dUnit: "光年",
+      desc: "1838 年人类第一次测量出恒星视差与距离的天体，恒星天文学的里程碑。"
+    },
+    {
+      file: "procyon-star-3d.html", zh: "南河三", en: "PROCYON · α CANIS MINORIS",
+      cat: "star", tag: "双星 · 白矮星", dVal: "11.46", dUnit: "光年",
+      desc: "小犬座 α，一颗黄白色的近邻主序星，与白矮星伴星组成双星，是冬季大三角的一角。"
+    },
+    {
+      file: "struve2398-star-3d.html", zh: "斯特鲁维 2398", en: "STRUVE 2398",
+      cat: "star", tag: "双红矮星 · 耀星", dVal: "11.5", dUnit: "光年",
+      desc: "距太阳约 11.5 光年的双红矮星系统，两颗成员星都是活跃的耀星，常被列为星际探测的候选目标。"
+    },
+    {
+      file: "sagittarius-a-star-3d.html", zh: "人马座 A*", en: "SAGITTARIUS A*",
+      cat: "galaxy", tag: "超大质量黑洞", dVal: "2.6 万", dUnit: "光年",
+      desc: "银河系中心的超大质量黑洞，质量约为太阳的四百三十万倍。"
+    },
+    {
+      file: "milkyway-galaxy-3d.html", zh: "银河系", en: "MILKY WAY",
+      cat: "galaxy", tag: "棒旋星系", dVal: "10 万", dUnit: "光年 · 直径",
+      desc: "我们所在的家园星系，一条拥有四条主旋臂、直径约十万光年的棒旋星系。"
+    },
+    {
+      file: "andromeda-galaxy-3d.html", zh: "仙女座星系", en: "ANDROMEDA · M31",
+      cat: "galaxy", tag: "旋涡星系", dVal: "254 万", dUnit: "光年",
+      desc: "本星系群中最大的成员，一座正以每秒百余公里向银河系接近的巨型旋涡星系。"
+    },
+    {
+      file: "local-group-3d.html", zh: "本星系群", en: "LOCAL GROUP",
+      cat: "large", tag: "星系群", dVal: "约 1000 万", dUnit: "光年 · 跨度",
+      desc: "银河系与仙女座星系构成的双核世界，数十个矮星系围绕它们共同运动。"
+    },
+    {
+      file: "local-sheet-3d.html", zh: "本星系片", en: "LOCAL SHEET",
+      cat: "large", tag: "星系薄片", dVal: "约 4,600 万", dUnit: "光年 · 直径",
+      desc: "银河系所在的一片扁平星系薄片，十二个巨星系在薄片上围成一圈「巨人之会」。"
+    },
+    {
+      file: "virgo-supercluster-3d.html", zh: "本超星系团", en: "VIRGO SUPERCLUSTER",
+      cat: "large", tag: "超星系团", dVal: "约 1.1 亿", dUnit: "光年 · 直径",
+      desc: "以室女座星系团为中心的扁盘状巨构，约一百个星系群与星系团沿纤维铺开，我们住在它的边缘。"
+    },
+    {
+      file: "laniakea-supercluster-3d.html", zh: "拉尼亚凯亚超星系团", en: "LANIAKEA SUPERCLUSTER",
+      cat: "large", tag: "超星系团", dVal: "5.2 亿", dUnit: "光年",
+      desc: "包含本星系群在内的巨大引力流域，十万个星系沿着看不见的宇宙流汇聚。"
+    },
+    {
+      file: "sloan-great-wall-3d.html", zh: "斯隆长城", en: "SLOAN GREAT WALL",
+      cat: "large", tag: "星系长城", dVal: "13.7 亿", dUnit: "光年 · 长度",
+      desc: "长达十三亿七千万光年的星系巨墙，北冕座超星系团等沿大尺度纤维排列成薄片。"
+    },
+    {
+      file: "hercules-corona-borealis-great-wall-3d.html", zh: "武仙-北冕座长城", en: "HERCULES–CORONA BOREALIS GREAT WALL",
+      cat: "large", tag: "宇宙巨墙", dVal: "100 亿", dUnit: "光年 · 跨度",
+      desc: "跨度约一百亿光年的宇宙已知最大结构，尺度之大曾让宇宙学原理受到质疑。"
+    },
+    {
+      file: "observable-universe-3d.html", zh: "可观测宇宙", en: "OBSERVABLE UNIVERSE",
+      cat: "large", tag: "宇宙视界", dVal: "930 亿", dUnit: "光年 · 直径",
+      desc: "以我们为中心、直径约九百三十亿光年的可观测视界，宇宙微波背景构成了它的边缘。"
+    }
+  ];
+
+  const CATS = [
+    { id: "all", label: "全部" },
+    { id: "solar", label: "太阳系" },
+    { id: "star", label: "邻近恒星" },
+    { id: "galaxy", label: "星系与黑洞" },
+    { id: "large", label: "大尺度结构" },
+    { id: "micro", label: "微观尺度" }
+  ];
+
+  const listEl = document.getElementById("list");
+  const filtersEl = document.getElementById("filters");
+  const emptyEl = document.getElementById("empty");
+  const qEl = document.getElementById("q");
+
+  let activeCat = "all";
+  let query = "";
+
+  const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  // 刻度条表示条目在尺度阶梯上的位置
+  const ladder = item => ((DATA.indexOf(item) + 1) / DATA.length) * 96 + 4;
+
+  CATS.forEach(c => {
+    const n = c.id === "all" ? DATA.length : DATA.filter(x => x.cat === c.id).length;
+    const btn = document.createElement("button");
+    btn.className = "chip";
+    btn.type = "button";
+    btn.dataset.cat = c.id;
+    btn.setAttribute("aria-pressed", String(c.id === "all"));
+    btn.innerHTML = `${c.label}<span>${String(n).padStart(2, "0")}</span>`;
+    btn.addEventListener("click", () => {
+      activeCat = c.id;
+      filtersEl.querySelectorAll(".chip").forEach(b =>
+        b.setAttribute("aria-pressed", String(b.dataset.cat === c.id))
+      );
+      render();
+    });
+    filtersEl.appendChild(btn);
+  });
+
+  function render() {
+    const rows = DATA.filter(item => {
+      const byCat = activeCat === "all" || item.cat === activeCat;
+      const hay = (item.zh + item.en + item.tag + item.desc).toLowerCase();
+      return byCat && (!query || hay.includes(query));
+    });
+
+    listEl.innerHTML = rows.map((item, i) => `
+      <li class="row">
+        <a class="row-link" href="${esc(item.file)}" target="_blank" rel="noopener"
+           style="--d:${Math.min(i * 22, 260)}ms">
+          <span class="idx">${String(i + 1).padStart(2, "0")}</span>
+          <span class="body">
+            <span class="name">${esc(item.zh)}<em>${esc(item.en)}</em></span>
+            <span class="desc">${esc(item.desc)}</span>
+            <span class="tag${item.cat === "large" ? " warm" : ""}">${esc(item.tag)}</span>
+          </span>
+          <span class="dist">
+            <span class="dist-val">${esc(item.dVal)}<small>${esc(item.dUnit)}</small></span>
+            <span class="bar"><i style="width:${ladder(item)}%"></i></span>
+          </span>
+          <span class="go" aria-hidden="true">→</span>
+        </a>
+      </li>
+    `).join("");
+
+    emptyEl.hidden = rows.length > 0;
+  }
+
+  let timer;
+  qEl.addEventListener("input", e => {
+    clearTimeout(timer);
+    const v = e.target.value.trim().toLowerCase();
+    timer = setTimeout(() => { query = v; render(); }, 90);
+  });
+
+  document.getElementById("random").addEventListener("click", () => {
+    const item = DATA[Math.floor(Math.random() * DATA.length)];
+    window.open(item.file, "_blank", "noopener");
+  });
+
+  render();
+
+  /* ---------- 星野背景 ---------- */
+  (function starfield() {
+    const cv = document.getElementById("stars");
+    const ctx = cv.getContext("2d");
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let w = 0, h = 0, stars = [], tx = 0, ty = 0, ox = 0, oy = 0;
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const count = Math.min(320, Math.round((w * h) / 8200));
+      stars = Array.from({ length: count }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: Math.random() * 1.15 + 0.25,
+        p: Math.random() * Math.PI * 2,
+        s: 0.4 + Math.random() * 0.9,
+        big: Math.random() < 0.05
+      }));
+    }
+
+    function draw(t) {
+      ctx.clearRect(0, 0, w, h);
+      ox += (tx - ox) * 0.045;
+      oy += (ty - oy) * 0.045;
+      for (const st of stars) {
+        const a = reduce ? 0.5 : 0.22 + 0.5 * (0.5 + 0.5 * Math.sin(t * 0.0011 * st.s + st.p));
+        ctx.beginPath();
+        ctx.fillStyle = st.big
+          ? `rgba(190, 240, 255, ${a})`
+          : `rgba(226, 242, 250, ${a * 0.85})`;
+        ctx.arc(st.x + ox * (st.r * 1.6), st.y + oy * (st.r * 1.6), st.r, 0, Math.PI * 2);
+        ctx.fill();
+        if (st.big) {
+          ctx.beginPath();
+          ctx.fillStyle = `rgba(121, 224, 242, ${a * 0.12})`;
+          ctx.arc(st.x + ox * (st.r * 1.6), st.y + oy * (st.r * 1.6), st.r * 5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function loop(t) {
+      draw(t);
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("resize", () => { resize(); if (reduce) draw(0); });
+    window.addEventListener("mousemove", e => {
+      tx = (e.clientX / window.innerWidth - 0.5) * 16;
+      ty = (e.clientY / window.innerHeight - 0.5) * 16;
+    });
+
+    resize();
+    if (reduce) draw(0); else requestAnimationFrame(loop);
+  })();
+</script>
+</body>
+</html>

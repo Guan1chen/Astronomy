@@ -1,0 +1,2474 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>电子 3D · 一个点粒子的量子世界</title>
+<link rel="icon" href="data:," />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; color: #d8ecff; }
+  canvas { display: block; }
+
+  :root {
+    --cyan: #6fe3ff;
+    --violet: #b79cff;
+    --gold: #ffd88f;
+    --soft: #9fc4dd;
+    --line: rgba(110, 200, 255, .22);
+  }
+
+  /* 电影感暗角 */
+  .vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(ellipse at center,
+      rgba(0,0,0,0) 44%,
+      rgba(2,8,20,0.46) 78%,
+      rgba(0,0,0,0.92) 100%);
+  }
+
+  /* 顶部文字 */
+  .hud { position: fixed; z-index: 6; pointer-events: none; text-shadow: 0 2px 16px rgba(0,0,0,.95); }
+  .hud.tl { top: 22px; left: 28px; }
+  .hud.tr { top: 24px; right: 28px; text-align: right; }
+  .hud h1 { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #eefaff; }
+  .hud .sub { margin-top: 6px; font-size: 12.5px; letter-spacing: .7px; opacity: .80; color: #a8cfe8; }
+  .hud .hint { font-size: 11px; letter-spacing: .45px; opacity: .58; line-height: 1.72; color: #8fb4cc; }
+
+  /* 粒子图例 */
+  .charges { margin-top: 10px; display: flex; gap: 14px; font-size: 11px; letter-spacing: .1em; color: #9fc4dd; }
+  .charges span { display: inline-flex; align-items: center; gap: 6px; }
+  .charges i {
+    width: 7px; height: 7px; border-radius: 50%; display: inline-block;
+    box-shadow: 0 0 10px currentColor;
+  }
+
+  /* 顶部中央读数 */
+  .readout {
+    position: fixed; top: 24px; left: 50%; z-index: 8;
+    transform: translate(-50%, -12px) scale(.96);
+    min-width: 300px; padding: 10px 18px 11px;
+    border: 1px solid rgba(110,205,255,.38);
+    border-radius: 14px;
+    background: rgba(6,16,30,.78);
+    color: #cfe9ff; font-size: 11px; letter-spacing: .1em;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 0 34px rgba(70,170,255,.2);
+    opacity: 0; pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .readout.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .readout .ro-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .readout .ro-name { font-size: 13px; font-weight: 600; color: #eaf7ff; letter-spacing: .05em; }
+  .readout .ro-val { font-size: 12px; color: #9fe4ff; letter-spacing: .04em; }
+  .readout .ro-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #7fe0ff;
+    box-shadow: 0 0 12px #5fd8ff; display: inline-block; margin-right: 8px;
+    animation: roPulse .95s ease-in-out infinite alternate;
+  }
+  @keyframes roPulse { from { opacity: .35; transform: scale(.8); } to { opacity: 1; transform: scale(1.3); } }
+  .readout .ro-sub { margin-top: 7px; font-size: 10.5px; letter-spacing: .06em; color: #86aecb; }
+  .readout .ro-track { margin-top: 8px; height: 2px; border-radius: 2px; background: rgba(120,190,255,.16); overflow: hidden; }
+  .readout .ro-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #3d8cff, #9fe4ff); transition: width .4s ease; }
+
+  /* 左下角控制台：27 个操作键，9 列 x 3 行 */
+  .controls {
+    position: fixed; left: 22px; bottom: 20px; z-index: 30;
+    display: grid; grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 6px; width: min(690px, calc(100vw - 410px));
+  }
+  button.ctl {
+    appearance: none; padding: 7px 2px 6px; border-radius: 9px;
+    border: 1px solid rgba(90,170,230,.22);
+    background: rgba(6,16,32,.74);
+    color: #cfe2f5; font-size: 10px; letter-spacing: .02em;
+    cursor: pointer; backdrop-filter: blur(10px);
+    transition: all .22s ease; font-family: inherit;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    white-space: nowrap;
+  }
+  button.ctl:hover {
+    border-color: rgba(120,215,255,.62);
+    background: rgba(14,46,78,.92);
+    box-shadow: 0 0 20px rgba(70,160,230,.24);
+  }
+  button.ctl.on {
+    border-color: rgba(150,230,255,.72);
+    background: rgba(24,76,118,.55);
+    color: #f0faff;
+  }
+  button.ctl kbd {
+    padding: 0 5px; border-radius: 4px;
+    border: 1px solid rgba(130,205,245,.24);
+    background: rgba(170,225,255,.06);
+    font-size: 8.5px; letter-spacing: 0; color: #8fb8d8;
+    font-family: inherit; line-height: 1.3;
+  }
+  button.ctl.on kbd { color: #c8ecff; border-color: rgba(150,225,255,.42); }
+
+  /* 右下角档案面板 */
+  .panel {
+    position: fixed; right: 22px; bottom: 20px; z-index: 30;
+    width: 356px; max-width: calc(100vw - 52px);
+    max-height: calc(100vh - 60px); overflow-y: auto;
+    padding: 18px 22px 20px;
+    border: 1px solid rgba(100,190,255,.24);
+    border-radius: 16px;
+    background: linear-gradient(160deg, rgba(6,20,38,.95), rgba(2,7,15,.92));
+    backdrop-filter: blur(14px);
+    box-shadow: 0 22px 60px rgba(0,0,0,.62);
+    opacity: 0; transform: translateY(18px); pointer-events: none;
+    transition: opacity .4s ease, transform .45s cubic-bezier(.2,.8,.2,1);
+  }
+  .panel.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  .panel .eyebrow { font-size: 10px; letter-spacing: .24em; color: #6fb0d8; text-transform: uppercase; }
+  .panel h2 { margin-top: 8px; font-size: 20px; font-weight: 600; letter-spacing: .05em; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 12px currentColor; flex: none; }
+  .panel p { margin-top: 11px; font-size: 12.5px; line-height: 1.78; color: #d2e6f5; }
+  .panel .close {
+    position: absolute; top: 10px; right: 12px; cursor: pointer;
+    width: 22px; height: 22px; line-height: 22px; text-align: center;
+    color: #6fb0d8; font-size: 16px; border-radius: 50%; transition: all .2s ease;
+  }
+  .panel .close:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .facts {
+    margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px;
+    padding-top: 12px; border-top: 1px solid rgba(100,190,255,.16);
+  }
+  .facts .fk { font-size: 10px; letter-spacing: .1em; color: #6fb0d8; }
+  .facts .fv { display: block; margin-top: 4px; font-size: 12px; font-weight: 500; color: #eef6ff; }
+
+  /* 能级图浮层 */
+  .chart {
+    position: fixed; right: 22px; top: 150px; z-index: 26;
+    width: 306px; padding: 12px 14px 10px;
+    border: 1px solid rgba(100,195,255,.24);
+    border-radius: 14px;
+    background: rgba(5,16,30,.86);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 18px 46px rgba(0,0,0,.5);
+    opacity: 0; transform: translateX(14px); pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .chart.show { opacity: 1; transform: translateX(0); }
+  .chart .ct { font-size: 10px; letter-spacing: .2em; color: #6fb0d8; text-transform: uppercase; }
+  .chart canvas { display: block; width: 100%; height: 150px; margin-top: 6px; }
+  .chart .cf { margin-top: 4px; font-size: 10px; letter-spacing: .04em; color: #8fb4cc; line-height: 1.6; }
+
+  .loader {
+    position: fixed; inset: 0; z-index: 20; display: flex;
+    align-items: center; justify-content: center;
+    background: #000; color: #8fc0e8; font-size: 15px; letter-spacing: 4px;
+    transition: opacity .8s ease;
+  }
+  .loader.hide { opacity: 0; pointer-events: none; }
+
+  @media (max-width: 1320px) {
+    .hud.tr { display: none; }
+  }
+  @media (max-width: 1140px) {
+    .controls { grid-template-columns: repeat(5, minmax(0,1fr)); width: calc(100vw - 410px); }
+  }
+  @media (max-width: 900px) {
+    .controls { width: calc(100vw - 44px); grid-template-columns: repeat(5, minmax(0,1fr)); bottom: 12px; left: 12px; }
+    .panel { left: 12px; right: 12px; bottom: 12px; width: auto; }
+    .chart { display: none; }
+    .readout { top: 82px; min-width: 250px; }
+    .hud.tl h1 { font-size: 18px; }
+    .hud.tl .sub:nth-child(3) { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="vignette"></div>
+
+<div class="hud tl">
+  <h1>电子 · 点粒子的量子世界</h1>
+  <div class="sub">ELECTRON · 标准模型第一代带电轻子 · 至今未测到内部结构</div>
+  <div class="sub" style="opacity:.45">※ 电子电荷半径 &lt; 10⁻¹⁸ m；场景按概念尺度示意，电场线与概率云为可视化</div>
+  <div class="charges">
+    <span style="color:#6fe3ff"><i></i>电子 e⁻</span>
+    <span style="color:#ff7fd0"><i></i>正电子 e⁺</span>
+    <span style="color:#ffd88f"><i></i>光子 γ</span>
+    <span style="color:#b79cff"><i></i>虚粒子对</span>
+  </div>
+</div>
+
+<div class="hud tr">
+  <div class="hint">拖拽旋转 · 滚轮缩放 · 点击粒子查看档案</div>
+  <div class="hint" style="opacity:.45">␣ 暂停 · S 速度 · V 视角 · R 重置 · L 标签 · I 档案 · B 星空 · Z 镜头 · E 电场</div>
+  <div class="hint" style="opacity:.45">D 自旋 · M 磁矩 · W 波包 · C 概率云 · G 虚光子 · P 极化 · A g−2 · X 对产生 · U 抖动</div>
+  <div class="hint" style="opacity:.45">K 双缝 · T 隧穿 · H 光电 · J 康普顿 · N 能级 · Y 同步辐射 · F 费米海 · O 库珀对 · Q 轻子</div>
+</div>
+
+<div class="readout show" id="readout">
+  <div class="ro-row">
+    <span class="ro-name"><span class="ro-dot"></span><span id="ro-name">电子 e⁻</span></span>
+    <span class="ro-val" id="ro-val">电荷 −1 e</span>
+  </div>
+  <div class="ro-sub" id="ro-sub">点粒子 · 自旋 ½ · 质量 0.511 MeV/c² · 无内部结构</div>
+  <div class="ro-track"><div class="ro-fill" id="ro-fill"></div></div>
+</div>
+
+<div class="controls" id="controls">
+  <button class="ctl" id="btn-pause">暂停<kbd>␣</kbd></button>
+  <button class="ctl" id="btn-speed">速度 ×1<kbd>S</kbd></button>
+  <button class="ctl" id="btn-view">自由视角<kbd>V</kbd></button>
+  <button class="ctl" id="btn-reset">重置<kbd>R</kbd></button>
+  <button class="ctl on" id="btn-labels">标签<kbd>L</kbd></button>
+  <button class="ctl" id="btn-info">档案<kbd>I</kbd></button>
+  <button class="ctl on" id="btn-bg">星空<kbd>B</kbd></button>
+  <button class="ctl" id="btn-zoom">镜头<kbd>Z</kbd></button>
+  <button class="ctl on" id="btn-field">电场<kbd>E</kbd></button>
+
+  <button class="ctl on" id="btn-spin">自旋<kbd>D</kbd></button>
+  <button class="ctl" id="btn-moment">磁矩<kbd>M</kbd></button>
+  <button class="ctl" id="btn-wave">波包<kbd>W</kbd></button>
+  <button class="ctl on" id="btn-cloud">概率云<kbd>C</kbd></button>
+  <button class="ctl" id="btn-virtual">虚光子<kbd>G</kbd></button>
+  <button class="ctl" id="btn-polar">极化<kbd>P</kbd></button>
+  <button class="ctl" id="btn-g2">g−2<kbd>A</kbd></button>
+  <button class="ctl" id="btn-pair">对产生<kbd>X</kbd></button>
+  <button class="ctl" id="btn-zitter">抖动<kbd>U</kbd></button>
+
+  <button class="ctl" id="btn-slit">双缝<kbd>K</kbd></button>
+  <button class="ctl" id="btn-tunnel">隧穿<kbd>T</kbd></button>
+  <button class="ctl" id="btn-photo">光电<kbd>H</kbd></button>
+  <button class="ctl" id="btn-compton">康普顿<kbd>J</kbd></button>
+  <button class="ctl" id="btn-levels">能级<kbd>N</kbd></button>
+  <button class="ctl" id="btn-synchro">同步辐射<kbd>Y</kbd></button>
+  <button class="ctl" id="btn-fermi">费米海<kbd>F</kbd></button>
+  <button class="ctl" id="btn-cooper">库珀对<kbd>O</kbd></button>
+  <button class="ctl" id="btn-leptons">轻子<kbd>Q</kbd></button>
+</div>
+
+<aside class="chart" id="chart">
+  <div class="ct">氢原子能级 / 谱线</div>
+  <canvas id="chart-canvas"></canvas>
+  <div class="cf">Eₙ = −13.6 eV / n² · 巴尔末 α 656 nm · 莱曼 α 122 nm</div>
+</aside>
+
+<aside class="panel" id="panel">
+  <span class="close" id="panel-close">×</span>
+  <div class="eyebrow" id="p-unit">粒子档案</div>
+  <h2><span class="dot" id="p-dot"></span><span id="p-name"></span></h2>
+  <p id="p-desc"></p>
+  <div class="facts" id="p-facts"></div>
+</aside>
+
+<div class="loader" id="loader">正在进入电子的量子世界…</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* =========================================================
+   电子 3D — 一个点粒子的量子世界
+   - 中心电子 + 电场线 + 概率云 + 自旋
+   - 27 个操作键：粒子属性 / 量子现象 / 宏观量子效应
+   ========================================================= */
+
+/* ---------- 关键尺度 ---------- */
+const ELECTRON_R = 0.52;      // 电子显示半径
+const CLOUD_R = 9.2;          // 概率云显示半径
+const FIELD_R = 13;           // 电场线显示半径
+const UP = new THREE.Vector3(0, 1, 0);
+const ORIGIN = new THREE.Vector3(0, 0, 0);
+const TAU = Math.PI * 2;
+
+/* ---------- 场景 ---------- */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02040a);
+
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 4000);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  sizeChart();
+});
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.rotateSpeed = 0.7;
+controls.minDistance = 3.5;
+controls.maxDistance = 340;
+controls.enabled = false;
+
+scene.add(new THREE.AmbientLight(0x22364e, 1.0));
+const coreLight = new THREE.PointLight(0xbfe8ff, 34, 140, 1.4);
+coreLight.position.set(0, 4, 8);
+scene.add(coreLight);
+const rimLight = new THREE.PointLight(0x6f8dff, 18, 160, 1.5);
+rimLight.position.set(-12, -9, -12);
+scene.add(rimLight);
+const violetLight = new THREE.PointLight(0xb79cff, 8, 120, 1.6);
+violetLight.position.set(8, -6, 10);
+scene.add(violetLight);
+
+/* ---------- 画布纹理工具 ---------- */
+function makeCanvas(size) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  return c;
+}
+
+/* 白色径向辉光（用材质颜色染色） */
+function glowTexture() {
+  const c = makeCanvas(256);
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0.00, 'rgba(255,255,255,1)');
+  g.addColorStop(0.16, 'rgba(255,255,255,0.92)');
+  g.addColorStop(0.38, 'rgba(255,255,255,0.34)');
+  g.addColorStop(0.70, 'rgba(255,255,255,0.08)');
+  g.addColorStop(1.00, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const GLOW_TEX = glowTexture();
+
+function glowSprite(scale, colorHex, opacity = 1) {
+  const m = new THREE.SpriteMaterial({
+    map: GLOW_TEX, color: colorHex, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true
+  });
+  const s = new THREE.Sprite(m);
+  s.scale.set(scale, scale, 1);
+  return s;
+}
+
+/* 动态文字标签（支持改文本） */
+const LABEL_FONT = 'bold 34px "Microsoft YaHei","PingFang SC","Segoe UI",sans-serif';
+const allLabels = [];
+function makeLabel(text, color, need) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthTest: false, depthWrite: false
+  }));
+  sprite.renderOrder = 900;
+  let current = color;
+
+  function draw(txt) {
+    ctx.font = LABEL_FONT;
+    const pad = 22, h = 62;
+    const w = Math.ceil(ctx.measureText(txt).width) + pad * 2;
+    canvas.width = w; canvas.height = h;
+    ctx.font = LABEL_FONT;
+    ctx.textBaseline = 'middle';
+    const r = 12;
+    ctx.fillStyle = 'rgba(4,12,24,0.66)';
+    ctx.beginPath();
+    ctx.moveTo(r, 0); ctx.lineTo(w - r, 0);
+    ctx.quadraticCurveTo(w, 0, w, r); ctx.lineTo(w, h - r);
+    ctx.quadraticCurveTo(w, h, w - r, h); ctx.lineTo(r, h);
+    ctx.quadraticCurveTo(0, h, 0, h - r); ctx.lineTo(0, r);
+    ctx.quadraticCurveTo(0, 0, r, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = current; ctx.globalAlpha = 0.52; ctx.lineWidth = 1; ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = current;
+    ctx.fillText(txt, pad, h / 2);
+    tex.needsUpdate = true;
+    sprite.userData.aspect = w / h;
+  }
+
+  draw(text);
+  sprite.userData.setText = (txt, col) => {
+    if (col) current = col;
+    draw(txt);
+  };
+  sprite.userData.need = need || null;
+  allLabels.push(sprite);
+  return sprite;
+}
+
+/* 圆环光晕 */
+function ringSprite(colorHex, scale) {
+  const c = makeCanvas(256);
+  const x = c.getContext('2d');
+  x.strokeStyle = 'rgba(255,255,255,0.95)';
+  x.lineWidth = 7;
+  x.beginPath(); x.arc(128, 128, 100, 0, TAU); x.stroke();
+  x.strokeStyle = 'rgba(255,255,255,0.25)';
+  x.lineWidth = 18;
+  x.beginPath(); x.arc(128, 128, 100, 0, TAU); x.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.SpriteMaterial({
+    map: tex, color: colorHex, transparent: true, opacity: 0.8,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const s = new THREE.Sprite(m);
+  s.scale.set(scale, scale, 1);
+  return s;
+}
+
+/* 星场 */
+function starfield() {
+  const n = 4200;
+  const pos = new Float32Array(n * 3);
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const u = Math.random(), v = Math.random();
+    const theta = TAU * u, phi = Math.acos(2 * v - 1);
+    const r = 320 + Math.random() * 900;
+    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    pos[i * 3 + 2] = r * Math.cos(phi);
+    const b = 0.5 + Math.random() * 0.5;
+    const tint = Math.random();
+    col[i * 3] = b * (tint > 0.75 ? 1.0 : 0.86);
+    col[i * 3 + 1] = b * (tint > 0.4 ? 0.95 : 0.9);
+    col[i * 3 + 2] = b * (tint < 0.3 ? 0.9 : 1.0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({
+    size: 1.6, vertexColors: true, transparent: true,
+    opacity: 0.92, sizeAttenuation: true, depthWrite: false
+  }));
+}
+const stars = starfield();
+scene.add(stars);
+
+/* ---------- 交互状态 ---------- */
+const state = {
+  paused: false,
+  speed: 1,
+  mode: 'cruise',
+  labels: true,
+  bg: true,
+  field: true,
+  spin: true,
+  moment: false,
+  wave: false,
+  cloud: true,
+  virtual: false,
+  polar: false,
+  g2: false,
+  pair: false,
+  zitter: false,
+  slit: false,
+  tunnel: false,
+  photo: false,
+  compton: false,
+  levels: false,
+  synchro: false,
+  fermi: false,
+  cooper: false,
+  leptons: false
+};
+
+let time = 0;
+let zoomStep = 0;
+let selectedId = null;
+let selectedObj = null;
+let hoveredId = null;
+let hoveredObj = null;
+let followTarget = null;
+let cruiseLook = ORIGIN.clone();
+let t = 0;
+
+/* ---------- 可点击对象登记 ---------- */
+const clickable = [];
+const bodyMesh = new Map();
+function registerBody(id, mesh, radius) {
+  mesh.userData.bodyId = id;
+  clickable.push(mesh);
+  bodyMesh.set(id, { mesh, radius });
+}
+
+/* ---------- 电子本体 ---------- */
+const electronGroup = new THREE.Group();
+scene.add(electronGroup);
+
+const electronCore = new THREE.Mesh(
+  new THREE.SphereGeometry(ELECTRON_R, 40, 40),
+  new THREE.MeshStandardMaterial({
+    color: 0x9feaff, emissive: 0x3fc8ff, emissiveIntensity: 0.95,
+    roughness: 0.28, metalness: 0.18
+  })
+);
+registerBody('electron', electronCore, ELECTRON_R + 0.7);
+electronGroup.add(electronCore);
+
+const coreGlow = glowSprite(5.6, 0x4fc8ff, 0.72);
+electronGroup.add(coreGlow);
+
+const coreRingA = ringSprite(0x8fe8ff, 2.5);
+const coreRingB = ringSprite(0x8fe8ff, 1.7);
+coreRingB.material.opacity = 0.35;
+electronGroup.add(coreRingA, coreRingB);
+
+const electronLabel = makeLabel('e⁻ · 电荷 −1 · 自旋 ½', '#a9ecff');
+electronLabel.position.set(0, 2.15, 0);
+electronGroup.add(electronLabel);
+
+/* 点粒子十字准星环 */
+const crossRings = [];
+for (let i = 0; i < 3; i++) {
+  const m = new THREE.Mesh(
+    new THREE.TorusGeometry(1.25, 0.012, 6, 90),
+    new THREE.MeshBasicMaterial({
+      color: 0x7fe6ff, transparent: true, opacity: 0.26,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  m.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+  electronGroup.add(m);
+  crossRings.push(m);
+}
+
+/* ---------- 电场线（E） ---------- */
+const fieldGroup = new THREE.Group();
+scene.add(fieldGroup);
+const fieldDots = [];
+{
+  const NF = 34;
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < NF; i++) {
+    const yy = 1 - (i / (NF - 1)) * 2;
+    const rad = Math.sqrt(Math.max(0, 1 - yy * yy));
+    const th = golden * i;
+    const dir = new THREE.Vector3(Math.cos(th) * rad, yy, Math.sin(th) * rad).normalize();
+    let perp = new THREE.Vector3().crossVectors(dir, UP);
+    if (perp.lengthSq() < 0.01) perp.set(1, 0, 0);
+    perp.normalize();
+    const perp2 = new THREE.Vector3().crossVectors(dir, perp).normalize();
+
+    const pts = [];
+    const N = 26;
+    for (let k = 0; k <= N; k++) {
+      const s = k / N;
+      const r = 1.15 + s * (FIELD_R - 1.15);
+      const w = Math.sin(s * Math.PI * 2.6 + i) * 0.16 * s;
+      const w2 = Math.cos(s * Math.PI * 2.2 + i) * 0.10 * s;
+      pts.push(dir.clone().multiplyScalar(r).addScaledVector(perp, w).addScaledVector(perp2, w2));
+    }
+
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({
+        color: 0x4fc8ff, transparent: true, opacity: 0.26,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    );
+    fieldGroup.add(line);
+
+    /* 指向电子内部的箭头（负电荷电场线向内） */
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(0.13, 0.42, 10),
+      new THREE.MeshBasicMaterial({
+        color: 0x8fe8ff, transparent: true, opacity: 0.62,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    );
+    cone.position.copy(dir).multiplyScalar(2.7);
+    cone.quaternion.setFromUnitVectors(UP, dir.clone().negate());
+    fieldGroup.add(cone);
+
+    if (i % 2 === 0) {
+      const sp = glowSprite(1.0, 0x9fe8ff, 0.8);
+      fieldGroup.add(sp);
+      fieldDots.push({
+        sp,
+        curve: new THREE.CatmullRomCurve3(pts),
+        u: Math.random(),
+        speed: 0.12 + Math.random() * 0.10
+      });
+    }
+  }
+}
+
+/* ---------- 概率云（C） ---------- */
+const cloudGroup = new THREE.Group();
+scene.add(cloudGroup);
+{
+  const n = 2400;
+  const pos = new Float32Array(n * 3);
+  const col = new Float32Array(n * 3);
+  const c1 = new THREE.Color(0x7fe8ff);
+  const c2 = new THREE.Color(0x8f9dff);
+  for (let i = 0; i < n; i++) {
+    const u = Math.random(), v = Math.random();
+    const th = TAU * u, ph = Math.acos(2 * v - 1);
+    const r = 1.1 + Math.pow(Math.random(), 1.9) * (CLOUD_R - 1.1);
+    pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+    pos[i * 3 + 1] = r * Math.cos(ph) * 0.92;
+    pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    const mix = Math.min(1, (r - 1.1) / (CLOUD_R - 1.1));
+    const c = c1.clone().lerp(c2, mix * 0.9);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  cloudGroup.add(new THREE.Points(g, new THREE.PointsMaterial({
+    size: 0.18, map: GLOW_TEX, vertexColors: true, transparent: true,
+    opacity: 0.66, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+  })));
+
+  /* 概率云的柔光外壳 */
+  const cloudShellMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(0x6fc8ff) },
+      uOpacity: { value: 0.05 },
+      uTime: { value: 0 }
+    },
+    vertexShader: `
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vN;
+      varying vec3 vV;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uTime;
+      void main() {
+        float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+        float band = 0.5 + 0.5 * sin(vN.y * 14.0 + uTime * 0.6);
+        gl_FragColor = vec4(uColor, uOpacity * (0.5 + fres * 1.4) * (0.8 + band * 0.2));
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const cloudShell = new THREE.Mesh(new THREE.SphereGeometry(5.2, 48, 48), cloudShellMat);
+  cloudGroup.add(cloudShell);
+  cloudGroup.userData.shellMat = cloudShellMat;
+}
+const cloudLabel = makeLabel('概率云 |ψ|² · 电子出现概率的分布', '#9ecbff', () => state.cloud);
+cloudLabel.position.set(4.6, -2.1, 0);
+scene.add(cloudLabel);
+
+/* ---------- 自旋（D） ---------- */
+function buildSpinArrow(hex) {
+  const outer = new THREE.Group();
+  const inner = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({
+    color: hex, transparent: true, opacity: 0.85,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.9, 8), mat);
+  shaft.position.y = 0.95;
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.72, 12), mat);
+  head.position.y = 2.18;
+  const tip = glowSprite(1.9, 0xdff0ff, 0.6);
+  tip.position.y = 2.18;
+  inner.add(shaft, head, tip);
+  outer.add(inner);
+  return { group: outer, inner, mat };
+}
+
+const spinGroup = new THREE.Group();
+scene.add(spinGroup);
+const spinPrecess = new THREE.Group();
+spinGroup.add(spinPrecess);
+const spinArrow = buildSpinArrow(0xbff4ff);
+spinArrow.group.rotation.z = 0.42;
+spinArrow.group.scale.setScalar(1.32);
+spinPrecess.add(spinArrow.group);
+
+/* 进动锥 */
+{
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.9, 0.012, 6, 80),
+    new THREE.MeshBasicMaterial({
+      color: 0x9fe8ff, transparent: true, opacity: 0.24,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 2.0;
+  spinGroup.add(ring);
+  const conePts = [];
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * TAU;
+    conePts.push(new THREE.Vector3(0, 0, 0));
+    conePts.push(new THREE.Vector3(Math.cos(a) * 0.9, 2.0, Math.sin(a) * 0.9));
+  }
+  spinGroup.add(new THREE.LineSegments(
+    new THREE.BufferGeometry().setFromPoints(conePts),
+    new THREE.LineBasicMaterial({
+      color: 0x6fd8ff, transparent: true, opacity: 0.10,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  ));
+}
+const spinLabel = makeLabel('自旋 ½ · 旋转 720° 才回到原态', '#a9ecff', () => state.spin);
+spinLabel.position.set(-4.5, 2.7, 0);
+spinGroup.add(spinLabel);
+
+/* ---------- 磁矩（M） ---------- */
+const momentGroup = new THREE.Group();
+momentGroup.visible = false;
+scene.add(momentGroup);
+{
+  for (let j = 0; j < 10; j++) {
+    const rot = (j / 10) * TAU;
+    const pts = [];
+    for (let k = 0; k <= 60; k++) {
+      const ang = 0.24 + (k / 60) * (Math.PI - 0.48);
+      const rr = 3.0 * Math.sin(ang) * Math.sin(ang);
+      const x = rr * Math.sin(ang);
+      const y = rr * Math.cos(ang) * 1.4;
+      pts.push(new THREE.Vector3(x * Math.cos(rot), y, x * Math.sin(rot)));
+    }
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({
+        color: 0xffd27f, transparent: true, opacity: 0.20,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    );
+    momentGroup.add(line);
+  }
+  const muArrow = buildSpinArrow(0xffd27f);
+  muArrow.group.rotation.z = Math.PI - 0.42;
+  muArrow.group.scale.setScalar(0.62);
+  muArrow.group.position.y = 0.1;
+  momentGroup.add(muArrow.group);
+
+  const l = makeLabel('磁矩 μ = −g·(e/2mₑ)·S', '#ffd88f', () => state.moment);
+  l.position.set(-4.4, 3.0, 0);
+  momentGroup.add(l);
+}
+
+/* ---------- 反常磁矩 g−2（A） ---------- */
+const g2Group = new THREE.Group();
+g2Group.visible = false;
+scene.add(g2Group);
+{
+  const r1 = new THREE.Mesh(
+    new THREE.TorusGeometry(2.75, 0.02, 6, 90),
+    new THREE.MeshBasicMaterial({
+      color: 0xff9fd8, transparent: true, opacity: 0.34,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  r1.rotation.x = Math.PI / 2.15;
+  g2Group.add(r1);
+  const r2 = new THREE.Mesh(
+    new THREE.TorusGeometry(1.95, 0.014, 6, 80),
+    new THREE.MeshBasicMaterial({
+      color: 0xffd27f, transparent: true, opacity: 0.28,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  r2.rotation.x = Math.PI / 1.9;
+  r2.rotation.z = 0.5;
+  g2Group.add(r2);
+  const l = makeLabel('g = 2.002319… · a ≈ 0.00116', '#ffb8e0', () => state.g2);
+  l.position.set(4.2, 4.4, 0);
+  g2Group.add(l);
+}
+
+/* ---------- 德布罗意波包（W） ---------- */
+const waveGroup = new THREE.Group();
+waveGroup.visible = false;
+scene.add(waveGroup);
+const WAVE_N = 220;
+function makeWaveLine(colorHex) {
+  const arr = new Float32Array(WAVE_N * 3);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({
+    color: colorHex, transparent: true, opacity: 0.8,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  }));
+  waveGroup.add(line);
+  return { arr, geo, line };
+}
+const waveX = makeWaveLine(0x7fe8ff);
+const waveZ = makeWaveLine(0xffd88f);
+const waveLabel = makeLabel('德布罗意波 · λ = h / p', '#a9ecff', () => state.wave);
+waveLabel.position.set(10.5, 2.2, 0);
+waveGroup.add(waveLabel);
+
+/* ---------- 虚光子（G） ---------- */
+const virtualGroup = new THREE.Group();
+virtualGroup.visible = false;
+scene.add(virtualGroup);
+const virtualPhotons = [];
+{
+  for (let i = 0; i < 9; i++) {
+    const pts = [];
+    const n = 48;
+    for (let k = 0; k <= n; k++) {
+      const s = k / n;
+      pts.push(new THREE.Vector3((s - 0.5) * 3.4, Math.sin(s * Math.PI * 7) * 0.20, 0));
+    }
+    const holder = new THREE.Group();
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({
+        color: 0xffd88f, transparent: true, opacity: 0.6,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    );
+    const gl = glowSprite(1.2, 0xffd88f, 0.4);
+    holder.add(line, gl);
+
+    const u = Math.random(), v = Math.random();
+    const th2 = TAU * u, ph2 = Math.acos(2 * v - 1);
+    const r = 2.0 + Math.random() * 2.8;
+    holder.position.set(
+      r * Math.sin(ph2) * Math.cos(th2),
+      r * Math.cos(ph2),
+      r * Math.sin(ph2) * Math.sin(th2)
+    );
+    holder.lookAt(ORIGIN);
+    virtualGroup.add(holder);
+    virtualPhotons.push({ holder, line, gl, phase: Math.random() * TAU, speed: 1.2 + Math.random() * 1.6 });
+  }
+  const l = makeLabel('虚光子云 · 交换 γ 传递电磁力', '#ffe0b0', () => state.virtual);
+  l.position.set(-5.0, -3.0, 0);
+  virtualGroup.add(l);
+}
+
+/* ---------- 真空极化（P） ---------- */
+const polarGroup = new THREE.Group();
+polarGroup.visible = false;
+scene.add(polarGroup);
+const polarPairs = [];
+{
+  const shellMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(0xb79cff) },
+      uOpacity: { value: 0.07 },
+      uTime: { value: 0 }
+    },
+    vertexShader: `
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vN;
+      varying vec3 vV;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uTime;
+      void main() {
+        float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
+        float band = 0.5 + 0.5 * sin(vN.y * 18.0 + uTime * 0.5);
+        float a = uOpacity * (0.4 + fres * 1.5) * (0.8 + band * 0.2);
+        gl_FragColor = vec4(uColor, a);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(3.25, 48, 48), shellMat);
+  polarGroup.add(shell);
+  polarGroup.userData.shellMat = shellMat;
+
+  for (let i = 0; i < 14; i++) {
+    const u = Math.random(), v = Math.random();
+    const th = TAU * u, ph = Math.acos(2 * v - 1);
+    const dir = new THREE.Vector3(
+      Math.sin(ph) * Math.cos(th),
+      Math.cos(ph),
+      Math.sin(ph) * Math.sin(th)
+    );
+    const pair = new THREE.Group();
+    const m1 = new THREE.Mesh(
+      new THREE.SphereGeometry(0.10, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0x6fe3ff })
+    );
+    const m2 = new THREE.Mesh(
+      new THREE.SphereGeometry(0.10, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xff7fd0 })
+    );
+    m1.position.copy(dir).multiplyScalar(0.22);
+    m2.position.copy(dir).multiplyScalar(-0.22);
+    pair.add(m1, m2);
+    pair.position.copy(dir).multiplyScalar(3.15);
+    polarGroup.add(pair);
+    polarPairs.push({ pair, phase: Math.random() * TAU, speed: 2.0 + Math.random() * 2.4 });
+  }
+  const l = makeLabel('真空极化 · 虚 e⁺e⁻ 对屏蔽裸电荷', '#c9b8ff', () => state.polar);
+  l.position.set(4.8, -3.4, 0);
+  polarGroup.add(l);
+}
+
+/* ---------- 通用爆发粒子池 ---------- */
+const bursts = [];
+for (let i = 0; i < 170; i++) {
+  const sp = glowSprite(1, 0xffffff, 1);
+  sp.visible = false;
+  scene.add(sp);
+  bursts.push({ sp, vel: new THREE.Vector3(), life: 0, max: 1, size: 1, drag: 0.985 });
+}
+let burstCursor = 0;
+
+function spawnBurst(pos, colorHex, count, spdMin, spdMax, sizeMin, sizeMax, lifeMin, lifeMax, biasDir, spread) {
+  for (let k = 0; k < count; k++) {
+    const p = bursts[burstCursor % bursts.length];
+    burstCursor++;
+    const dir = new THREE.Vector3(
+      Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5
+    ).normalize();
+    if (biasDir) dir.multiplyScalar(spread || 0.16).add(biasDir).normalize();
+    p.vel.copy(dir).multiplyScalar(spdMin + Math.random() * (spdMax - spdMin));
+    p.sp.position.copy(pos);
+    p.sp.material.color.setHex(colorHex);
+    p.sp.material.opacity = 1;
+    p.size = sizeMin + Math.random() * (sizeMax - sizeMin);
+    p.max = lifeMin + Math.random() * (lifeMax - lifeMin);
+    p.life = p.max;
+    p.sp.visible = true;
+  }
+}
+
+function updateBursts(dt) {
+  for (const p of bursts) {
+    if (!p.sp.visible) continue;
+    p.life -= dt;
+    if (p.life <= 0) { p.sp.visible = false; continue; }
+    p.sp.position.addScaledVector(p.vel, dt);
+    const k = 1 - p.life / p.max;
+    p.vel.multiplyScalar(Math.pow(p.drag, dt * 60));
+    p.sp.material.opacity = Math.pow(1 - k, 1.3) * 0.92;
+    const s = p.size * (0.7 + 0.5 * k);
+    p.sp.scale.set(s, s, 1);
+  }
+}
+
+/* ---------- 对产生 / 湮灭（X） ---------- */
+function tinyParticle(hex, radius) {
+  const group = new THREE.Group();
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 18, 18),
+    new THREE.MeshBasicMaterial({ color: hex })
+  );
+  const gl = glowSprite(radius * 5.2, hex, 0.7);
+  group.add(mesh, gl);
+  return { group, mesh };
+}
+
+const pairGroup = new THREE.Group();
+pairGroup.visible = false;
+scene.add(pairGroup);
+const pairE = tinyParticle(0x7fe8ff, 0.24);
+const pairP = tinyParticle(0xff7fd0, 0.24);
+pairGroup.add(pairE.group, pairP.group);
+registerBody('positron', pairP.mesh, 0.6);
+
+/* 入射光子 */
+const photonGroup = new THREE.Group();
+{
+  const pts = [];
+  for (let k = 0; k <= 40; k++) {
+    const s = k / 40;
+    pts.push(new THREE.Vector3((s - 0.5) * 2.4, Math.sin(s * Math.PI * 8) * 0.16, 0));
+  }
+  photonGroup.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({
+      color: 0xffd88f, transparent: true, opacity: 0.85,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  ));
+  photonGroup.add(glowSprite(1.8, 0xffd88f, 0.6));
+  const gl2 = makeLabel('γ', '#ffd88f', () => state.pair);
+  gl2.position.y = 0.7;
+  photonGroup.add(gl2);
+
+  /* 不可见的点击球，用于打开光子档案 */
+  const hit = new THREE.Mesh(
+    new THREE.SphereGeometry(0.7, 12, 12),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.001, depthWrite: false })
+  );
+  registerBody('photon', hit, 0.9);
+  photonGroup.add(hit);
+}
+pairGroup.add(photonGroup);
+
+const pairState = {
+  phase: 'idle',
+  t: 0,
+  dir: new THREE.Vector3(0.72, 0.34, 0.60).normalize()
+};
+const X_AXIS = new THREE.Vector3(1, 0, 0);
+const pairLabel = makeLabel('对产生 · γ → e⁻ + e⁺（阈值 1.022 MeV）', '#ffb8e0', () => state.pair);
+pairLabel.position.set(0, -2.9, 0);
+pairGroup.add(pairLabel);
+
+/* ---------- 抖动轨迹（U） ---------- */
+const zitterTrail = [];
+for (let i = 0; i < 22; i++) {
+  const sp = glowSprite(0.9, 0x8fe8ff, 0);
+  sp.visible = false;
+  scene.add(sp);
+  zitterTrail.push({ sp, life: 0, max: 0.55 });
+}
+let zitterCursor = 0;
+let zitterAcc = 0;
+
+/* ---------- 双缝干涉（K） ---------- */
+const slitGroup = new THREE.Group();
+slitGroup.position.set(22, 3, 0);
+slitGroup.visible = false;
+scene.add(slitGroup);
+const slitRings = [];
+{
+  const plateMat = new THREE.MeshBasicMaterial({
+    color: 0x3fa8d8, transparent: true, opacity: 0.22,
+    side: THREE.DoubleSide, depthWrite: false
+  });
+  const edgeMat = new THREE.LineBasicMaterial({
+    color: 0x7fe6ff, transparent: true, opacity: 0.55, depthWrite: false
+  });
+  const bars = [
+    { z: -3.1, w: 1.8 },
+    { z: 0, w: 1.2 },
+    { z: 3.1, w: 1.8 }
+  ];
+  for (const b of bars) {
+    const geo = new THREE.BoxGeometry(0.32, 7, b.w);
+    const mesh = new THREE.Mesh(geo, plateMat);
+    mesh.position.z = b.z;
+    slitGroup.add(mesh);
+    slitGroup.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
+  }
+
+  /* 双缝处的光条 */
+  for (const z of [-1.4, 1.4]) {
+    const s = glowSprite(2.6, 0x9fe8ff, 0.55);
+    s.position.set(0.1, 0, z);
+    slitGroup.add(s);
+  }
+
+  /* 从两条缝向外扩散的波前 */
+  for (let i = 0; i < 8; i++) {
+    const z = i % 2 === 0 ? -1.4 : 1.4;
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(0.92, 1.0, 72),
+      new THREE.MeshBasicMaterial({
+        color: 0x7fe6ff, transparent: true, opacity: 0,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    );
+    m.rotation.y = Math.PI / 2;
+    m.position.set(0.1, 0, z);
+    m.userData = { life: i * 0.32, max: 2.6, z };
+    slitGroup.add(m);
+    slitRings.push(m);
+  }
+
+  /* 探测屏 · 干涉条纹 */
+  const fringe = makeCanvas(256);
+  const fx = fringe.getContext('2d');
+  fx.fillStyle = 'rgba(3,10,20,1)';
+  fx.fillRect(0, 0, 256, 256);
+  for (let px = 0; px < 256; px++) {
+    const u = px / 255;
+    const I = Math.pow(Math.cos(u * Math.PI * 9), 2);
+    fx.fillStyle = 'rgba(120,230,255,' + (0.05 + I * 0.85) + ')';
+    fx.fillRect(px, 0, 1, 256);
+  }
+  const ftex = new THREE.CanvasTexture(fringe);
+  ftex.colorSpace = THREE.SRGBColorSpace;
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 8),
+    new THREE.MeshBasicMaterial({
+      map: ftex, transparent: true, opacity: 0.92,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+    })
+  );
+  screen.rotation.y = -Math.PI / 2;
+  screen.position.set(9, 0, 0);
+  slitGroup.add(screen);
+
+  const l = makeLabel('双缝干涉 · 单电子逐个通过仍累积成条纹', '#9fe8ff', () => state.slit);
+  l.position.set(0, 5.0, 0);
+  slitGroup.add(l);
+}
+
+/* ---------- 量子隧穿（T） ---------- */
+const tunnelGroup = new THREE.Group();
+tunnelGroup.position.set(0, -12.5, 0);
+tunnelGroup.visible = false;
+scene.add(tunnelGroup);
+const tunnelWaves = [];
+{
+  const barGeo = new THREE.BoxGeometry(0.5, 6, 6);
+  const bar = new THREE.Mesh(barGeo, new THREE.MeshBasicMaterial({
+    color: 0xb79cff, transparent: true, opacity: 0.16,
+    side: THREE.DoubleSide, depthWrite: false
+  }));
+  tunnelGroup.add(bar);
+  tunnelGroup.add(new THREE.LineSegments(
+    new THREE.EdgesGeometry(barGeo),
+    new THREE.LineBasicMaterial({ color: 0xc9b8ff, transparent: true, opacity: 0.65, depthWrite: false })
+  ));
+
+  const makeWave = (x0, x1, colorHex) => {
+    const n = 120;
+    const arr = new Float32Array(n * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({
+      color: colorHex, transparent: true, opacity: 0.75,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    tunnelGroup.add(line);
+    return { arr, geo, n, x0, x1 };
+  };
+  tunnelWaves.push(makeWave(-11, -0.4, 0x7fe8ff));
+  tunnelWaves.push(makeWave(0.4, 11, 0x9fe8ff));
+
+  const l = makeLabel('量子隧穿 · 波函数在势垒内指数衰减', '#c9b8ff', () => state.tunnel);
+  l.position.set(0, 4.8, 0);
+  tunnelGroup.add(l);
+}
+
+/* ---------- 光电效应（H） ---------- */
+const photoGroup = new THREE.Group();
+photoGroup.position.set(-22, 2.5, 0);
+photoGroup.visible = false;
+scene.add(photoGroup);
+const photoPhotons = [];
+const photoElectrons = [];
+{
+  const plateGeo = new THREE.BoxGeometry(0.5, 6.5, 7);
+  const plate = new THREE.Mesh(plateGeo, new THREE.MeshStandardMaterial({
+    color: 0x16324a, emissive: 0x0b2233, emissiveIntensity: 0.6,
+    metalness: 0.7, roughness: 0.35
+  }));
+  photoGroup.add(plate);
+  photoGroup.add(new THREE.LineSegments(
+    new THREE.EdgesGeometry(plateGeo),
+    new THREE.LineBasicMaterial({ color: 0x6fd8ff, transparent: true, opacity: 0.5, depthWrite: false })
+  ));
+
+  for (let i = 0; i < 4; i++) {
+    const g = new THREE.Group();
+    const pts = [];
+    for (let k = 0; k <= 30; k++) {
+      const s = k / 30;
+      pts.push(new THREE.Vector3((s - 0.5) * 1.5, Math.sin(s * Math.PI * 7) * 0.12, 0));
+    }
+    g.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({
+        color: 0xffd88f, transparent: true, opacity: 0.8,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    ));
+    g.add(glowSprite(0.9, 0xffd88f, 0.55));
+    g.userData = { phase: i * 0.55, y: -2.2 + i * 1.5, z: -2.0 + (i % 2) * 4.0 };
+    photoGroup.add(g);
+    photoPhotons.push(g);
+  }
+
+  for (let i = 0; i < 6; i++) {
+    const p = tinyParticle(0x7fe8ff, 0.15);
+    p.group.visible = false;
+    p.group.userData = { phase: i * 0.42, y: -2.4 + Math.random() * 4.8, z: -2.6 + Math.random() * 5.2, speed: 1.4 + Math.random() * 1.6 };
+    photoGroup.add(p.group);
+    photoElectrons.push(p.group);
+  }
+
+  const l = makeLabel('光电效应 · hν > 逸出功 W 才有电子逸出', '#ffe0b0', () => state.photo);
+  l.position.set(0, 5.0, 0);
+  photoGroup.add(l);
+}
+
+/* ---------- 康普顿散射（J） ---------- */
+const comptonGroup = new THREE.Group();
+comptonGroup.position.set(2, 6, -23);
+comptonGroup.visible = false;
+scene.add(comptonGroup);
+const comptonIn = glowSprite(0.9, 0xffd88f, 0.8);
+const comptonOut = glowSprite(1.1, 0x9fe8ff, 0.75);
+{
+  const inPts = [];
+  for (let k = 0; k <= 40; k++) {
+    const s = k / 40;
+    inPts.push(new THREE.Vector3(-8 + s * 7.2, Math.sin(s * Math.PI * 9) * 0.12, 0));
+  }
+  comptonGroup.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(inPts),
+    new THREE.LineBasicMaterial({
+      color: 0xffd88f, transparent: true, opacity: 0.55,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  ));
+  const outPts = [];
+  for (let k = 0; k <= 44; k++) {
+    const s = k / 44;
+    outPts.push(new THREE.Vector3(0.4 + s * 6.2, s * 4.2, 0));
+  }
+  comptonGroup.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(outPts),
+    new THREE.LineBasicMaterial({
+      color: 0x9fe8ff, transparent: true, opacity: 0.55,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  ));
+  const target = new THREE.Mesh(
+    new THREE.SphereGeometry(0.34, 20, 20),
+    new THREE.MeshBasicMaterial({ color: 0x7fe8ff })
+  );
+  comptonGroup.add(target, glowSprite(2.4, 0x7fe8ff, 0.55));
+  comptonGroup.add(comptonIn, comptonOut);
+
+  const l = makeLabel('康普顿散射 · Δλ = λ_C(1 − cos θ)', '#a9ecff', () => state.compton);
+  l.position.set(-1.5, 5.2, 0);
+  comptonGroup.add(l);
+}
+
+/* ---------- 氢原子能级（N） ---------- */
+const levelsGroup = new THREE.Group();
+levelsGroup.visible = false;
+scene.add(levelsGroup);
+const levelRadii = [2.8, 4.4, 6.2, 8.2];
+const levelRings = [];
+const levelLbls = makeLabel('玻尔能级 · Eₙ = −13.6 eV / n²', '#a9ecff', () => state.levels);
+{
+  const colors = [0x7fe8ff, 0x8f9dff, 0xb79cff, 0xff9fd8];
+  levelRadii.forEach((r, i) => {
+    const m = new THREE.Mesh(
+      new THREE.TorusGeometry(r, 0.018, 6, 120),
+      new THREE.MeshBasicMaterial({
+        color: colors[i], transparent: true, opacity: 0.34,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    );
+    m.rotation.x = Math.PI / 2 + (i % 2 === 0 ? 0.03 : -0.03);
+    levelsGroup.add(m);
+    levelRings.push(m);
+  });
+  levelLbls.position.set(-5.4, 5.2, 0);
+  levelsGroup.add(levelLbls);
+}
+const levelState = { n: 2, target: 2, angle: 0, wait: 0.8, jumping: false };
+const levelElectron = tinyParticle(0x9fe8ff, 0.17);
+levelsGroup.add(levelElectron.group);
+const levelPhoton = glowSprite(1.4, 0xffd88f, 0);
+levelsGroup.add(levelPhoton);
+const levelPhotonState = { life: 0, max: 1 };
+
+/* ---------- 同步辐射（Y） ---------- */
+const synchroGroup = new THREE.Group();
+synchroGroup.visible = false;
+scene.add(synchroGroup);
+const synchroRing = new THREE.Mesh(
+  new THREE.TorusGeometry(10.5, 0.03, 6, 160),
+  new THREE.MeshBasicMaterial({
+    color: 0x6f8dff, transparent: true, opacity: 0.26,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  })
+);
+synchroRing.rotation.x = 1.25;
+synchroRing.rotation.z = 0.18;
+synchroGroup.add(synchroRing);
+const synchroElectron = tinyParticle(0x9fe8ff, 0.22);
+synchroGroup.add(synchroElectron.group);
+const synchroGlow = glowSprite(2.2, 0x9fe8ff, 0.55);
+synchroGroup.add(synchroGlow);
+const synchroPool = [];
+for (let i = 0; i < 36; i++) {
+  const sp = glowSprite(1.4, 0xa9f0ff, 0);
+  synchroGroup.add(sp);
+  synchroPool.push({ sp, vel: new THREE.Vector3(), life: 0, max: 1 });
+}
+let synchroCursor = 0;
+let synchroAngle = 0;
+let synchroAcc = 0;
+const synchroLabel = makeLabel('同步辐射 · 相对论电子沿切线发出光锥', '#a9ecff', () => state.synchro);
+synchroLabel.position.set(5.6, 6.4, 0);
+synchroGroup.add(synchroLabel);
+
+/* ---------- 费米海（F） ---------- */
+const fermiGroup = new THREE.Group();
+fermiGroup.visible = false;
+scene.add(fermiGroup);
+{
+  const n = 1600;
+  const pos = new Float32Array(n * 3);
+  const col = new Float32Array(n * 3);
+  const cA = new THREE.Color(0x4fc8ff);
+  const cB = new THREE.Color(0xb79cff);
+  for (let i = 0; i < n; i++) {
+    const u = Math.random(), v = Math.random();
+    const th = TAU * u, ph = Math.acos(2 * v - 1);
+    const r = 6.3 * Math.cbrt(Math.random());
+    pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+    pos[i * 3 + 1] = r * Math.cos(ph);
+    pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+    const c = cA.clone().lerp(cB, Math.random() * 0.7);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  fermiGroup.add(new THREE.Points(g, new THREE.PointsMaterial({
+    size: 0.16, map: GLOW_TEX, vertexColors: true, transparent: true,
+    opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+  })));
+  const surface = new THREE.Mesh(
+    new THREE.SphereGeometry(6.3, 28, 20),
+    new THREE.MeshBasicMaterial({
+      color: 0x6f8dff, wireframe: true, transparent: true,
+      opacity: 0.05, depthWrite: false
+    })
+  );
+  fermiGroup.add(surface);
+  const l = makeLabel('费米海 · 零温下填满至费米能 E_F', '#9ecbff', () => state.fermi);
+  l.position.set(-7.6, -4.4, 0);
+  fermiGroup.add(l);
+}
+
+/* ---------- 库珀对（O） ---------- */
+const cooperGroup = new THREE.Group();
+cooperGroup.position.set(0, -5.6, 0);
+cooperGroup.visible = false;
+scene.add(cooperGroup);
+const cooperA = tinyParticle(0x7fe8ff, 0.26);
+const cooperB = tinyParticle(0x7fe8ff, 0.26);
+cooperGroup.add(cooperA.group, cooperB.group);
+registerBody('cooper', cooperA.mesh, 0.6);
+const cooperLabel = makeLabel('库珀对 · 两个电子经晶格振动配对', '#9fe8ff', () => state.cooper);
+cooperLabel.position.set(3.2, 2.0, 0);
+cooperGroup.add(cooperLabel);
+const cooperIons = [];
+{
+  for (let i = 0; i < 9; i++) {
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0x6f8dff, transparent: true, opacity: 0.5 })
+    );
+    m.position.set(-4 + i, -1.6, -2.4);
+    cooperGroup.add(m);
+    cooperIons.push({ m, phase: i * 0.6 });
+  }
+  const pts = [];
+  for (let k = 0; k <= 80; k++) {
+    const s = k / 80;
+    pts.push(new THREE.Vector3(-4 + s * 8, -1.6 + Math.sin(s * Math.PI * 8) * 0.28, -2.4));
+  }
+  cooperGroup.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({
+      color: 0x9fe8ff, transparent: true, opacity: 0.4,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  ));
+}
+
+/* ---------- 三代轻子（Q） ---------- */
+const leptonGroup = new THREE.Group();
+leptonGroup.position.set(0, 17, 0);
+leptonGroup.visible = false;
+scene.add(leptonGroup);
+{
+  const defs = [
+    { x: -7.2, hex: 0x6fe3ff, name: 'e⁻', mass: '0.511 MeV', ring: 4.0 },
+    { x: 0, hex: 0xb79cff, name: 'μ⁻', mass: '105.7 MeV', ring: 4.4 },
+    { x: 7.2, hex: 0xff9fd8, name: 'τ⁻', mass: '1777 MeV', ring: 4.8 }
+  ];
+  for (const d of defs) {
+    const rg = ringSprite(d.hex, d.ring);
+    rg.position.x = d.x;
+    leptonGroup.add(rg);
+    const gl = glowSprite(2.4, d.hex, 0.4);
+    gl.position.x = d.x;
+    leptonGroup.add(gl);
+    const l = makeLabel(d.name + ' · ' + d.mass, '#dfefff', () => state.leptons);
+    l.position.set(d.x, -2.8, 0);
+    leptonGroup.add(l);
+  }
+  const pts = [
+    new THREE.Vector3(-7.2, 0, 0),
+    new THREE.Vector3(7.2, 0, 0)
+  ];
+  leptonGroup.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({
+      color: 0x6f8dff, transparent: true, opacity: 0.25, depthWrite: false
+    })
+  ));
+  const head = makeLabel('三代带电轻子', '#a9ecff', () => state.leptons);
+  head.position.set(0, 3.0, 0);
+  leptonGroup.add(head);
+}
+
+/* ---------- 氢原子能级图（N） ---------- */
+const chartBox = document.getElementById('chart');
+const chartCanvas = document.getElementById('chart-canvas');
+const chartCtx = chartCanvas.getContext('2d');
+let chartW = 278, chartH = 150;
+let chartAcc = 0;
+
+function sizeChart() {
+  const dpr = Math.min(window.devicePixelRatio, 2);
+  chartW = chartCanvas.clientWidth || 278;
+  chartH = chartCanvas.clientHeight || 150;
+  chartCanvas.width = Math.round(chartW * dpr);
+  chartCanvas.height = Math.round(chartH * dpr);
+  chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawChart();
+}
+
+function drawChart() {
+  const x = chartCtx;
+  x.clearRect(0, 0, chartW, chartH);
+  const L = 34, R = 10, T = 12, B = 24;
+  const pw = chartW - L - R, ph = chartH - T - B;
+  const vMin = -14.2, vMax = 0.4;
+  const Y = v => T + ph - ((v - vMin) / (vMax - vMin)) * ph;
+  const E = n => -13.6 / (n * n);
+
+  /* 网格 */
+  x.strokeStyle = 'rgba(110,200,255,0.12)';
+  x.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const v = vMin + (i / 4) * (vMax - vMin);
+    x.beginPath(); x.moveTo(L, Y(v)); x.lineTo(L + pw, Y(v)); x.stroke();
+  }
+
+  /* 坐标轴 */
+  x.strokeStyle = 'rgba(140,220,255,0.42)';
+  x.beginPath(); x.moveTo(L, T); x.lineTo(L, T + ph); x.lineTo(L + pw, T + ph); x.stroke();
+
+  /* 能级线 */
+  const colors = ['#6fe3ff', '#8f9dff', '#b79cff', '#ff9fd8'];
+  for (let n = 1; n <= 4; n++) {
+    const y = Y(E(n));
+    x.strokeStyle = colors[n - 1];
+    x.globalAlpha = 0.85;
+    x.lineWidth = 1.6;
+    x.beginPath(); x.moveTo(L + 18, y); x.lineTo(L + pw - 6, y); x.stroke();
+    x.globalAlpha = 1;
+    x.fillStyle = colors[n - 1];
+    x.font = '9px "Microsoft YaHei",sans-serif';
+    x.fillText('n=' + n, L + 2, y + 3);
+    x.fillStyle = 'rgba(160,210,240,0.75)';
+    x.fillText(E(n).toFixed(2), L + pw - 26, y - 4);
+  }
+
+  /* 跃迁箭头 */
+  const arrow = (n1, n2, color, label) => {
+    const y1 = Y(E(n1)), y2 = Y(E(n2));
+    x.strokeStyle = color;
+    x.fillStyle = color;
+    x.lineWidth = 1.4;
+    x.beginPath(); x.moveTo(L + 58, y1); x.lineTo(L + 58, y2 + 4); x.stroke();
+    x.beginPath();
+    x.moveTo(L + 58, y2); x.lineTo(L + 55, y2 + 6); x.lineTo(L + 61, y2 + 6);
+    x.closePath(); x.fill();
+    x.font = '9px "Microsoft YaHei",sans-serif';
+    x.fillText(label, L + 64, (y1 + y2) / 2 + 3);
+  };
+  arrow(3, 2, '#ffd88f', '656 nm');
+  arrow(2, 1, '#c9b8ff', '122 nm');
+
+  /* 当前电子能级 */
+  const cur = levelState.n + 1;
+  const yc = Y(E(cur));
+  x.fillStyle = '#ffffff';
+  x.beginPath(); x.arc(L + pw - 12, yc, 3.4, 0, TAU); x.fill();
+  x.strokeStyle = 'rgba(255,255,255,0.55)';
+  x.beginPath(); x.arc(L + pw - 12, yc, 6.6, 0, TAU); x.stroke();
+
+  /* 轴标签 */
+  x.fillStyle = 'rgba(140,190,220,0.7)';
+  x.font = '9px "Microsoft YaHei",sans-serif';
+  x.fillText('n', L + pw - 4, T + 10);
+  x.save();
+  x.translate(9, T + 40);
+  x.rotate(-Math.PI / 2);
+  x.fillText('E / eV', 0, 0);
+  x.restore();
+  x.fillText('-13.6', L + pw - 30, T + ph + 14);
+}
+
+/* ---------- 相机巡航 ---------- */
+const pathPoints = [
+  new THREE.Vector3(0, 19, 32),
+  new THREE.Vector3(24, 10, 21),
+  new THREE.Vector3(18, -12, 26),
+  new THREE.Vector3(-3, -19, 27),
+  new THREE.Vector3(-24, 9, 19),
+  new THREE.Vector3(-12, 21, 15)
+];
+const posCurve = new THREE.CatmullRomCurve3(pathPoints, true, 'catmullrom', 0.5);
+const LOOP_SECONDS = 64;
+const _v = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
+const _shellScale = new THREE.Vector3(1, 1, 1);
+
+camera.position.copy(posCurve.getPointAt(0));
+camera.lookAt(ORIGIN);
+
+/* ---------- 粒子档案 ---------- */
+const BODIES = [
+  {
+    id: 'electron', name: '电子', en: 'Electron', kind: '第一代带电轻子', color: '#6fe3ff',
+    desc: '电子是标准模型中最轻的带电粒子，电荷 −1e，质量约 0.511 MeV/c²。它没有可测的内部结构，在现有实验精度下表现为一个点粒子。电子自旋为 ½，带有约 1 玻尔磁子的磁矩。原子的化学性质、电流、光的吸收与发射，几乎都由电子在电磁场中的行为决定。',
+    facts: [['电荷', '−1 e'], ['质量', '0.510999 MeV/c²'], ['自旋', '1 / 2'], ['磁矩', '−1.00116 μB'], ['电荷半径', '< 10⁻¹⁸ m'], ['寿命', '> 6.6 × 10²⁸ 年'], ['反粒子', '正电子 e⁺'], ['世代', '第一代']]
+  },
+  {
+    id: 'positron', name: '正电子', en: 'Positron', kind: '电子的反粒子', color: '#ff7fd0',
+    desc: '正电子是电子的反物质对应体，质量与电子完全相同，电荷为 +1e。1932 年由卡尔·安德森在宇宙射线中发现，是第一个被确认的反粒子。正电子与电子相遇会湮灭，通常产生两个方向相反的 511 keV 光子；这一过程被用于 PET 医学成像。',
+    facts: [['电荷', '+1 e'], ['质量', '0.510999 MeV/c²'], ['自旋', '1 / 2'], ['磁矩', '+1.00116 μB'], ['发现', '1932 · 安德森'], ['湮灭', 'e⁺ + e⁻ → 2γ'], ['光子能量', '511 keV'], ['应用', 'PET 成像']]
+  },
+  {
+    id: 'photon', name: '光子', en: 'Photon', kind: '电磁力载体 · 规范玻色子', color: '#ffd88f',
+    desc: '光子是电磁相互作用的传递者，静止质量为零，自旋为 1，在真空中以光速传播。电子之间的排斥、原子核对电子的束缚，都可以看作虚光子的交换。真实光子被电子吸收或发射时，能量满足 E = hν，这正是光电效应与原子光谱的基础。',
+    facts: [['质量', '0'], ['电荷', '0'], ['自旋', '1'], ['速度', 'c ≈ 3 × 10⁸ m/s'], ['能量', 'E = hν'], ['动量', 'p = h/λ'], ['作用', '传递电磁力'], ['反粒子', '自身']]
+  },
+  {
+    id: 'cooper', name: '库珀对', en: 'Cooper Pair', kind: '超导中的电子束缚态', color: '#9fe8ff',
+    desc: '在低温金属中，两个电子可以通过晶格振动（声子）产生间接吸引，形成总自旋为零的库珀对。库珀对具有玻色子性质，可以凝聚到同一量子态，从而无阻碍地流动，这就是超导现象的微观基础。其结合能通常只有毫电子伏量级，相干长度可达微米。',
+    facts: [['组成', '两个电子'], ['总电荷', '−2 e'], ['总自旋', '0'], ['结合能', '≈ meV'], ['媒介', '声子'], ['后果', '超导 · 零电阻'], ['相干长度', '≈ 0.1–1 μm'], ['提出', '1956 · 库珀']]
+  }
+];
+const bodyInfo = new Map(BODIES.map(b => [b.id, b]));
+
+/* ---------- 高亮环 ---------- */
+const highlight = new THREE.Mesh(
+  new THREE.RingGeometry(1, 1.16, 48),
+  new THREE.MeshBasicMaterial({
+    color: 0xffe6b0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false
+  })
+);
+highlight.visible = false;
+scene.add(highlight);
+
+/* ---------- 面板 ---------- */
+const panel = document.getElementById('panel');
+const pUnit = document.getElementById('p-unit');
+const pName = document.getElementById('p-name');
+const pDot = document.getElementById('p-dot');
+const pDesc = document.getElementById('p-desc');
+const pFacts = document.getElementById('p-facts');
+
+function showPanel(id) {
+  const b = bodyInfo.get(id);
+  if (!b) return;
+  pUnit.textContent = b.kind + '  ·  ' + b.en;
+  pName.textContent = b.name;
+  pDot.style.background = b.color;
+  pDot.style.color = b.color;
+  pDesc.textContent = b.desc;
+  pFacts.innerHTML = '';
+  b.facts.forEach(f => {
+    const box = document.createElement('div');
+    const k = document.createElement('div'); k.className = 'fk'; k.textContent = f[0];
+    const v = document.createElement('strong'); v.className = 'fv'; v.textContent = f[1];
+    box.appendChild(k); box.appendChild(v);
+    pFacts.appendChild(box);
+  });
+  panel.classList.add('show');
+}
+function hidePanel() { panel.classList.remove('show'); }
+
+function selectBody(id, obj) {
+  selectedId = id;
+  selectedObj = obj || null;
+  showPanel(id);
+  enterFree();
+  followTarget = obj || (bodyMesh.get(id) ? bodyMesh.get(id).mesh : null);
+}
+function clearSelection() {
+  selectedId = null;
+  selectedObj = null;
+  followTarget = null;
+  hidePanel();
+}
+
+/* ---------- Raycaster ---------- */
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+function setMouse(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+}
+function isShown(obj) {
+  let o = obj;
+  while (o) { if (!o.visible) return false; o = o.parent; }
+  return true;
+}
+function pickBody() {
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(clickable, false);
+  const hit = hits.find(h => isShown(h.object));
+  return hit ? hit.object : null;
+}
+
+let downX = 0, downY = 0, moved = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  downX = e.clientX; downY = e.clientY; moved = 0;
+  if (state.mode === 'cruise') enterFree();
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  moved += Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
+  if (moved < 4) {
+    setMouse(e);
+    hoveredObj = pickBody();
+    hoveredId = hoveredObj ? hoveredObj.userData.bodyId : null;
+    renderer.domElement.style.cursor = hoveredId ? 'pointer' : 'grab';
+  }
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (moved < 6) {
+    setMouse(e);
+    const obj = pickBody();
+    if (obj) selectBody(obj.userData.bodyId, obj);
+    else clearSelection();
+  }
+});
+
+/* ---------- 视角切换 ---------- */
+const btnView = document.getElementById('btn-view');
+
+function kbd(text) {
+  const k = document.createElement('kbd');
+  k.textContent = text;
+  return k;
+}
+function setBtn(btn, label, key) {
+  btn.textContent = label;
+  btn.appendChild(kbd(key));
+}
+function enterFree() {
+  if (state.mode === 'free') return;
+  state.mode = 'free';
+  controls.target.copy(cruiseLook);
+  controls.enabled = true;
+  setBtn(btnView, '巡航', 'V');
+}
+function enterCruise() {
+  if (state.mode === 'cruise') return;
+  state.mode = 'cruise';
+  controls.enabled = false;
+  followTarget = null;
+  t = 0;
+  setBtn(btnView, '视角', 'V');
+}
+function setMode(m) { m === 'free' ? enterFree() : enterCruise(); }
+
+/* ---------- 读数 ---------- */
+const roName = document.getElementById('ro-name');
+const roVal = document.getElementById('ro-val');
+const roSub = document.getElementById('ro-sub');
+const roFill = document.getElementById('ro-fill');
+let roTimer = null;
+
+function writeReadout() {
+  roName.textContent = '电子 e⁻';
+  roVal.textContent = '电荷 −1 e';
+
+  let sub, fill;
+  if (state.levels) {
+    sub = '能级跃迁 · hν = Eₙ₂ − Eₙ₁，光谱记录电子的量子跃迁';
+    fill = '58%';
+  } else if (state.pair) {
+    sub = '对产生 · 高能光子 γ → e⁻ + e⁺，能量与质量互换';
+    fill = '100%';
+  } else if (state.fermi) {
+    sub = '费米海 · 电子遵循泡利不相容，逐级填满至费米能';
+    fill = '92%';
+  } else if (state.cooper) {
+    sub = '库珀对 · 两个电子经晶格振动配对，凝聚为超导态';
+    fill = '72%';
+  } else if (state.slit) {
+    sub = '双缝干涉 · 电子以波的形式同时通过两条缝';
+    fill = '64%';
+  } else if (state.polar) {
+    sub = '真空极化 · 虚粒子对让有效电荷随距离变化';
+    fill = '48%';
+  } else {
+    sub = '点粒子 · 自旋 ½ · 质量 0.511 MeV/c² · 无内部结构';
+    fill = '78%';
+  }
+  roSub.textContent = sub;
+  roFill.style.width = fill;
+}
+
+function flashReadout(text) {
+  clearTimeout(roTimer);
+  roSub.textContent = text;
+  roTimer = setTimeout(writeReadout, 2600);
+}
+
+/* ---------- 按钮 ---------- */
+const $ = id => document.getElementById(id);
+const btnPause = $('btn-pause');
+const btnSpeed = $('btn-speed');
+const btnReset = $('btn-reset');
+const btnLabels = $('btn-labels');
+const btnInfo = $('btn-info');
+const btnBg = $('btn-bg');
+const btnZoom = $('btn-zoom');
+const btnField = $('btn-field');
+const btnSpin = $('btn-spin');
+const btnMoment = $('btn-moment');
+const btnWave = $('btn-wave');
+const btnCloud = $('btn-cloud');
+const btnVirtual = $('btn-virtual');
+const btnPolar = $('btn-polar');
+const btnG2 = $('btn-g2');
+const btnPair = $('btn-pair');
+const btnZitter = $('btn-zitter');
+const btnSlit = $('btn-slit');
+const btnTunnel = $('btn-tunnel');
+const btnPhoto = $('btn-photo');
+const btnCompton = $('btn-compton');
+const btnLevels = $('btn-levels');
+const btnSynchro = $('btn-synchro');
+const btnFermi = $('btn-fermi');
+const btnCooper = $('btn-cooper');
+const btnLeptons = $('btn-leptons');
+
+/* ---------- 镜头推进 ---------- */
+function doZoom() {
+  enterFree();
+  const dists = [56, 32, 17];
+  zoomStep = (zoomStep + 1) % dists.length;
+  const d = dists[zoomStep];
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  camera.position.copy(controls.target).addScaledVector(dir, d);
+  controls.update();
+  flashReadout('镜头距离 ' + d + ' 单位 · 电子显示半径 0.52 单位');
+}
+
+/* ---------- 总览档案 ---------- */
+function toggleOverview() {
+  if (panel.classList.contains('show') && !selectedId) {
+    hidePanel();
+    return;
+  }
+  clearSelection();
+  showPanel('electron');
+  enterFree();
+}
+
+/* ---------- 对产生开关 ---------- */
+function togglePair() {
+  state.pair = !state.pair;
+  btnPair.classList.toggle('on', state.pair);
+  pairGroup.visible = state.pair;
+  if (state.pair) {
+    pairState.phase = 'in';
+    pairState.t = 0;
+    photonGroup.visible = true;
+    pairE.group.visible = false;
+    pairP.group.visible = false;
+    pairE.group.scale.setScalar(1);
+    pairP.group.scale.setScalar(1);
+    flashReadout('对产生 · 高能光子转化为电子与正电子');
+  } else {
+    pairState.phase = 'idle';
+    flashReadout('对产生已关闭 · 光子不再转化为粒子对');
+  }
+  writeReadout();
+}
+
+/* ---------- 抖动开关 ---------- */
+function toggleZitter() {
+  state.zitter = !state.zitter;
+  btnZitter.classList.toggle('on', state.zitter);
+  if (!state.zitter) {
+    electronGroup.position.set(0, 0, 0);
+    zitterTrail.forEach(p => { p.sp.visible = false; });
+    flashReadout('抖动已关闭 · 电子回到平均位置');
+  } else {
+    flashReadout('Zitterbewegung · 电子位置高速抖动');
+  }
+}
+
+/* ---------- 按钮事件 ---------- */
+btnPause.addEventListener('click', () => {
+  state.paused = !state.paused;
+  setBtn(btnPause, state.paused ? '播放' : '暂停', '␣');
+  btnPause.classList.toggle('on', state.paused);
+});
+
+btnSpeed.addEventListener('click', () => {
+  state.speed = state.speed === 1 ? 2 : state.speed === 2 ? 4 : 1;
+  setBtn(btnSpeed, '速度 ×' + state.speed, 'S');
+});
+
+btnView.addEventListener('click', () => {
+  setMode(state.mode === 'cruise' ? 'free' : 'cruise');
+});
+
+btnReset.addEventListener('click', () => {
+  clearSelection();
+  zoomStep = 0;
+  enterCruise();
+});
+
+btnLabels.addEventListener('click', () => {
+  state.labels = !state.labels;
+  btnLabels.classList.toggle('on', state.labels);
+});
+
+btnInfo.addEventListener('click', toggleOverview);
+
+btnBg.addEventListener('click', () => {
+  state.bg = !state.bg;
+  stars.visible = state.bg;
+  btnBg.classList.toggle('on', state.bg);
+});
+
+btnZoom.addEventListener('click', doZoom);
+
+btnField.addEventListener('click', () => {
+  state.field = !state.field;
+  fieldGroup.visible = state.field;
+  btnField.classList.toggle('on', state.field);
+});
+
+btnSpin.addEventListener('click', () => {
+  state.spin = !state.spin;
+  spinGroup.visible = state.spin;
+  btnSpin.classList.toggle('on', state.spin);
+});
+
+btnMoment.addEventListener('click', () => {
+  state.moment = !state.moment;
+  momentGroup.visible = state.moment;
+  btnMoment.classList.toggle('on', state.moment);
+  if (state.moment) flashReadout('磁矩 · 电子像一根极小的磁针，g ≈ 2');
+});
+
+btnWave.addEventListener('click', () => {
+  state.wave = !state.wave;
+  waveGroup.visible = state.wave;
+  btnWave.classList.toggle('on', state.wave);
+  if (state.wave) flashReadout('物质波 · 电子的波长 λ = h/p');
+});
+
+btnCloud.addEventListener('click', () => {
+  state.cloud = !state.cloud;
+  cloudGroup.visible = state.cloud;
+  btnCloud.classList.toggle('on', state.cloud);
+});
+
+btnVirtual.addEventListener('click', () => {
+  state.virtual = !state.virtual;
+  virtualGroup.visible = state.virtual;
+  btnVirtual.classList.toggle('on', state.virtual);
+  if (state.virtual) flashReadout('虚光子 · 电磁力由光子的交换产生');
+});
+
+btnPolar.addEventListener('click', () => {
+  state.polar = !state.polar;
+  polarGroup.visible = state.polar;
+  btnPolar.classList.toggle('on', state.polar);
+  writeReadout();
+  if (state.polar) flashReadout('真空极化 · 裸电荷被虚粒子对部分屏蔽');
+});
+
+btnG2.addEventListener('click', () => {
+  state.g2 = !state.g2;
+  g2Group.visible = state.g2;
+  btnG2.classList.toggle('on', state.g2);
+  if (state.g2) flashReadout('反常磁矩 · 量子涨落让 g 略大于 2');
+});
+
+btnPair.addEventListener('click', togglePair);
+
+btnZitter.addEventListener('click', toggleZitter);
+
+btnSlit.addEventListener('click', () => {
+  state.slit = !state.slit;
+  slitGroup.visible = state.slit;
+  btnSlit.classList.toggle('on', state.slit);
+  writeReadout();
+  if (state.slit) flashReadout('双缝干涉 · 单个电子也以波的形式通过双缝');
+});
+
+btnTunnel.addEventListener('click', () => {
+  state.tunnel = !state.tunnel;
+  tunnelGroup.visible = state.tunnel;
+  btnTunnel.classList.toggle('on', state.tunnel);
+  if (state.tunnel) flashReadout('量子隧穿 · 电子有一定概率穿过经典禁区');
+});
+
+btnPhoto.addEventListener('click', () => {
+  state.photo = !state.photo;
+  photoGroup.visible = state.photo;
+  btnPhoto.classList.toggle('on', state.photo);
+  if (state.photo) flashReadout('光电效应 · 光子把电子从金属表面打出');
+});
+
+btnCompton.addEventListener('click', () => {
+  state.compton = !state.compton;
+  comptonGroup.visible = state.compton;
+  btnCompton.classList.toggle('on', state.compton);
+  if (state.compton) flashReadout('康普顿散射 · 光子与电子碰撞后波长变长');
+});
+
+btnLevels.addEventListener('click', () => {
+  state.levels = !state.levels;
+  levelsGroup.visible = state.levels;
+  btnLevels.classList.toggle('on', state.levels);
+  chartBox.classList.toggle('show', state.levels);
+  if (state.levels) {
+    sizeChart();
+    drawChart();
+    flashReadout('能级跃迁 · 电子只能停留在离散的能级上');
+  }
+  writeReadout();
+});
+
+btnSynchro.addEventListener('click', () => {
+  state.synchro = !state.synchro;
+  synchroGroup.visible = state.synchro;
+  btnSynchro.classList.toggle('on', state.synchro);
+  if (state.synchro) flashReadout('同步辐射 · 相对论电子沿磁场方向发出光锥');
+});
+
+btnFermi.addEventListener('click', () => {
+  state.fermi = !state.fermi;
+  fermiGroup.visible = state.fermi;
+  btnFermi.classList.toggle('on', state.fermi);
+  writeReadout();
+  if (state.fermi) flashReadout('费米海 · 泡利不相容原理填满低能态');
+});
+
+btnCooper.addEventListener('click', () => {
+  state.cooper = !state.cooper;
+  cooperGroup.visible = state.cooper;
+  btnCooper.classList.toggle('on', state.cooper);
+  writeReadout();
+  if (state.cooper) flashReadout('库珀对 · 电子经声子耦合配对，形成超导');
+});
+
+btnLeptons.addEventListener('click', () => {
+  state.leptons = !state.leptons;
+  leptonGroup.visible = state.leptons;
+  btnLeptons.classList.toggle('on', state.leptons);
+  if (state.leptons) flashReadout('三代带电轻子 · 电子是最轻的一个');
+});
+
+$('panel-close').addEventListener('click', clearSelection);
+
+/* ---------- 键盘 ---------- */
+const KEYMAP = {
+  Space: btnPause,
+  KeyS: btnSpeed,
+  KeyV: btnView,
+  KeyR: btnReset,
+  KeyL: btnLabels,
+  KeyI: btnInfo,
+  KeyB: btnBg,
+  KeyZ: btnZoom,
+  KeyE: btnField,
+  KeyD: btnSpin,
+  KeyM: btnMoment,
+  KeyW: btnWave,
+  KeyC: btnCloud,
+  KeyG: btnVirtual,
+  KeyP: btnPolar,
+  KeyA: btnG2,
+  KeyX: btnPair,
+  KeyU: btnZitter,
+  KeyK: btnSlit,
+  KeyT: btnTunnel,
+  KeyH: btnPhoto,
+  KeyJ: btnCompton,
+  KeyN: btnLevels,
+  KeyY: btnSynchro,
+  KeyF: btnFermi,
+  KeyO: btnCooper,
+  KeyQ: btnLeptons
+};
+
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Escape') { clearSelection(); return; }
+  const b = KEYMAP[e.code];
+  if (b) {
+    e.preventDefault();
+    b.click();
+  }
+});
+
+/* ---------- 逐帧更新 ---------- */
+function updateElectron(dt) {
+  const pulse = 0.94 + 0.06 * Math.sin(time * 3.2);
+  electronCore.scale.setScalar(pulse);
+  coreGlow.material.opacity = 0.58 + 0.16 * Math.sin(time * 2.4);
+  coreRingA.material.opacity = 0.52 + 0.18 * Math.sin(time * 1.7);
+  coreRingB.material.opacity = 0.24 + 0.10 * Math.sin(time * 2.1 + 1);
+  crossRings.forEach((m, i) => {
+    m.rotation.x += dt * (0.5 + i * 0.2);
+    m.rotation.y += dt * (0.35 + i * 0.15);
+  });
+
+  if (state.zitter) {
+    const a = 0.26;
+    electronGroup.position.set(
+      Math.sin(time * 38) * a + Math.sin(time * 61) * a * 0.5,
+      Math.cos(time * 47) * a * 0.8,
+      Math.sin(time * 53) * a * 0.7
+    );
+    zitterAcc += dt;
+    while (zitterAcc > 0.03) {
+      zitterAcc -= 0.03;
+      const p = zitterTrail[zitterCursor % zitterTrail.length];
+      zitterCursor++;
+      p.sp.visible = true;
+      p.sp.position.copy(electronGroup.position);
+      p.sp.material.opacity = 0.5;
+      p.life = p.max;
+    }
+  } else {
+    electronGroup.position.multiplyScalar(Math.exp(-dt * 8));
+  }
+
+  for (const p of zitterTrail) {
+    if (!p.sp.visible) continue;
+    p.life -= dt;
+    if (p.life <= 0) { p.sp.visible = false; continue; }
+    p.sp.material.opacity = (p.life / p.max) * 0.45;
+  }
+}
+
+function updateField(dt) {
+  fieldGroup.visible = state.field;
+  if (!state.field) return;
+  for (const d of fieldDots) {
+    d.u -= d.speed * dt;
+    if (d.u < 0) d.u += 1;
+    d.sp.position.copy(d.curve.getPointAt(d.u));
+    d.sp.material.opacity = 0.18 + 0.55 * Math.sin(Math.PI * d.u);
+  }
+}
+
+function updateCloud(dt) {
+  cloudGroup.visible = state.cloud;
+  if (!state.cloud) return;
+  cloudGroup.rotation.y += dt * 0.035;
+  const s = 1 + 0.008 * Math.sin(time * 1.1);
+  cloudGroup.scale.setScalar(s);
+  if (cloudGroup.userData.shellMat) {
+    cloudGroup.userData.shellMat.uniforms.uTime.value = time;
+  }
+}
+
+function updateSpin(dt) {
+  spinGroup.visible = state.spin;
+  if (!state.spin) return;
+  spinPrecess.rotation.y += dt * 1.4;
+  spinArrow.mat.opacity = 0.55 + 0.28 * Math.sin(time * 2.0);
+  spinArrow.group.scale.setScalar(1 + 0.02 * Math.sin(time * 3.0));
+}
+
+function updateMoment(dt) {
+  momentGroup.visible = state.moment;
+  if (!state.moment) return;
+  momentGroup.rotation.y += dt * 0.22;
+}
+
+function updateG2(dt) {
+  g2Group.visible = state.g2;
+  if (!state.g2) return;
+  g2Group.rotation.y += dt * 0.5;
+  g2Group.children.forEach((c, i) => {
+    if (c.geometry && c.geometry.type === 'TorusGeometry') {
+      c.material.opacity = 0.24 + 0.14 * Math.sin(time * 2.2 + i);
+    }
+  });
+}
+
+function updateWave(dt) {
+  waveGroup.visible = state.wave;
+  if (!state.wave) return;
+  for (let i = 0; i < WAVE_N; i++) {
+    const s = i / (WAVE_N - 1);
+    const x = -12 + s * 24;
+    const env = Math.exp(-(x * x) / 24);
+    const y = env * 1.6 * Math.sin(x * 1.8 - time * 4.2);
+    waveX.arr[i * 3] = x;
+    waveX.arr[i * 3 + 1] = y;
+    waveX.arr[i * 3 + 2] = 0;
+
+    const env2 = Math.exp(-(x * x) / 30);
+    const y2 = env2 * 1.25 * Math.sin(x * 1.6 - time * 4.2 + 1.4);
+    waveZ.arr[i * 3] = 0;
+    waveZ.arr[i * 3 + 1] = y2;
+    waveZ.arr[i * 3 + 2] = x;
+  }
+  waveX.geo.attributes.position.needsUpdate = true;
+  waveZ.geo.attributes.position.needsUpdate = true;
+}
+
+function updateVirtual(dt) {
+  virtualGroup.visible = state.virtual;
+  if (!state.virtual) return;
+  virtualPhotons.forEach((v, i) => {
+    const k = 0.5 + 0.5 * Math.sin(time * v.speed + v.phase);
+    v.holder.scale.setScalar(0.55 + k * 0.6);
+    v.line.material.opacity = 0.12 + k * 0.55;
+    v.gl.material.opacity = 0.08 + k * 0.4;
+  });
+}
+
+function updatePolar(dt) {
+  polarGroup.visible = state.polar;
+  if (!state.polar) return;
+  polarGroup.userData.shellMat.uniforms.uTime.value = time;
+  polarPairs.forEach(p => {
+    const k = 0.5 + 0.5 * Math.sin(time * p.speed + p.phase);
+    p.pair.scale.setScalar(0.6 + k * 0.8);
+  });
+}
+
+function updatePair(dt) {
+  if (!state.pair) return;
+  const ps = pairState;
+  ps.t += dt;
+
+  if (ps.phase === 'in') {
+    const k = Math.min(ps.t / 1.4, 1);
+    const d = 14 * (1 - k);
+    photonGroup.position.copy(ps.dir).multiplyScalar(d);
+    photonGroup.quaternion.setFromUnitVectors(X_AXIS, ps.dir);
+    photonGroup.visible = true;
+    if (k >= 1) {
+      ps.phase = 'pair';
+      ps.t = 0;
+      photonGroup.visible = false;
+      pairE.group.visible = true;
+      pairP.group.visible = true;
+      spawnBurst(ORIGIN, 0xffd88f, 18, 5, 12, 0.6, 1.4, 0.5, 1.1, null, 0);
+    }
+  } else if (ps.phase === 'pair') {
+    const k = Math.min(ps.t / 0.8, 1);
+    const d = 0.35 + k * 1.9;
+    pairE.group.position.copy(ps.dir).multiplyScalar(d);
+    pairP.group.position.copy(ps.dir).multiplyScalar(-d);
+    if (ps.t > 2.4) {
+      ps.phase = 'annihilate';
+      ps.t = 0;
+      spawnBurst(ORIGIN, 0xcf9cff, 22, 6, 16, 0.7, 1.6, 0.5, 1.2, null, 0);
+      pairE.group.visible = false;
+      pairP.group.visible = false;
+    }
+  } else if (ps.phase === 'annihilate') {
+    if (ps.t > 1.0) {
+      ps.phase = 'in';
+      ps.t = 0;
+    }
+  }
+}
+
+function updateSlit(dt) {
+  if (!state.slit) return;
+  slitRings.forEach(m => {
+    m.userData.life += dt;
+    if (m.userData.life > m.userData.max) m.userData.life = 0;
+    const k = m.userData.life / m.userData.max;
+    const s = 0.4 + k * 7;
+    m.scale.set(s, s, s);
+    m.material.opacity = Math.sin(Math.PI * k) * 0.42;
+  });
+}
+
+function updateTunnel(dt) {
+  if (!state.tunnel) return;
+  tunnelWaves.forEach((w, wi) => {
+    for (let i = 0; i < w.n; i++) {
+      const s = i / (w.n - 1);
+      const x = w.x0 + (w.x1 - w.x0) * s;
+      const amp = wi === 0 ? 1.25 : 0.42;
+      const y = amp * Math.sin(x * 1.5 - time * 4);
+      w.arr[i * 3] = x;
+      w.arr[i * 3 + 1] = y;
+      w.arr[i * 3 + 2] = 0;
+    }
+    w.geo.attributes.position.needsUpdate = true;
+  });
+}
+
+function updatePhoto(dt) {
+  if (!state.photo) return;
+  photoPhotons.forEach(g => {
+    const k = ((time * 0.5 + g.userData.phase) % 1);
+    g.position.set(-9 + k * 8.6, g.userData.y, g.userData.z);
+    g.rotation.z = Math.sin(time * 8 + g.userData.phase) * 0.12;
+    g.visible = k < 0.94;
+  });
+  photoElectrons.forEach(g => {
+    const k = ((time * 0.62 + g.userData.phase) % 1);
+    g.visible = k > 0.08;
+    g.position.set(0.4 + k * 8.5, g.userData.y + k * 1.2, g.userData.z);
+    g.scale.setScalar(1 - k * 0.4);
+  });
+}
+
+function updateCompton(dt) {
+  if (!state.compton) return;
+  const k1 = (time * 0.45) % 1;
+  comptonIn.position.set(-8 + k1 * 7.4, 0, 0);
+  comptonIn.material.opacity = 0.25 + 0.55 * Math.sin(Math.PI * k1);
+  const k2 = (time * 0.45 + 0.45) % 1;
+  comptonOut.position.set(0.4 + k2 * 6.2, k2 * 4.2, 0);
+  comptonOut.material.opacity = 0.2 + 0.55 * Math.sin(Math.PI * k2);
+}
+
+function updateLevels(dt) {
+  if (!state.levels) {
+    levelPhoton.material.opacity = 0;
+    return;
+  }
+  levelState.angle += dt * (1.15 / (1 + levelState.n * 0.16));
+
+  if (!levelState.jumping) {
+    levelState.wait -= dt;
+    if (levelState.wait <= 0) {
+      levelState.jumping = true;
+      levelState.jumpT = 0;
+      levelState.startR = levelState.r !== undefined ? levelState.r : levelRadii[levelState.n];
+      let target = Math.floor(Math.random() * 4);
+      if (target === levelState.n) target = (target + 1) % 4;
+      levelState.target = target;
+    }
+  }
+
+  if (levelState.r === undefined) levelState.r = levelRadii[levelState.n];
+
+  if (levelState.jumping) {
+    levelState.jumpT += dt;
+    const k = Math.min(levelState.jumpT / 0.55, 1);
+    levelState.r = levelState.startR + (levelRadii[levelState.target] - levelState.startR) * k;
+    if (k >= 1) {
+      levelState.n = levelState.target;
+      levelState.jumping = false;
+      levelState.wait = 0.8 + Math.random() * 0.9;
+      const a = levelState.angle;
+      levelPhoton.position.set(Math.cos(a) * levelState.r, 0.2, Math.sin(a) * levelState.r);
+      levelPhotonState.life = 0;
+      levelPhoton.material.opacity = 0.85;
+    }
+  } else {
+    levelState.r += (levelRadii[levelState.n] - levelState.r) * Math.min(1, dt * 4);
+  }
+
+  const a = levelState.angle;
+  levelElectron.group.position.set(Math.cos(a) * levelState.r, 0, Math.sin(a) * levelState.r);
+
+  if (levelPhoton.material.opacity > 0.01) {
+    levelPhotonState.life += dt;
+    const k = levelPhotonState.life / levelPhotonState.max;
+    if (k >= 1) {
+      levelPhoton.material.opacity = 0;
+    } else {
+      levelPhoton.material.opacity = (1 - k) * 0.85;
+      const s = 1.4 + k * 5.5;
+      levelPhoton.scale.set(s, s, 1);
+    }
+  }
+}
+
+function updateSynchro(dt) {
+  if (!state.synchro) return;
+  synchroAngle += dt * 1.6;
+  const p = new THREE.Vector3(
+    Math.cos(synchroAngle) * 10.5, 0, Math.sin(synchroAngle) * 10.5
+  ).applyEuler(synchroRing.rotation);
+  synchroElectron.group.position.copy(p);
+  synchroGlow.position.copy(p);
+
+  const tangent = new THREE.Vector3(
+    -Math.sin(synchroAngle), 0, Math.cos(synchroAngle)
+  ).applyEuler(synchroRing.rotation);
+
+  synchroAcc += dt;
+  while (synchroAcc > 0.03) {
+    synchroAcc -= 0.03;
+    const sp = synchroPool[synchroCursor % synchroPool.length];
+    synchroCursor++;
+    sp.sp.position.copy(p);
+    sp.vel.copy(tangent).multiplyScalar(16).addScaledVector(p.clone().normalize(), 2.0);
+    sp.life = sp.max;
+    sp.sp.material.opacity = 0.8;
+    sp.sp.visible = true;
+  }
+
+  for (const sp of synchroPool) {
+    if (!sp.sp.visible) continue;
+    sp.life -= dt;
+    if (sp.life <= 0) { sp.sp.visible = false; continue; }
+    sp.sp.position.addScaledVector(sp.vel, dt);
+    sp.sp.material.opacity = (sp.life / sp.max) * 0.8;
+  }
+}
+
+function updateFermi(dt) {
+  fermiGroup.visible = state.fermi;
+  if (!state.fermi) return;
+  fermiGroup.rotation.y += dt * 0.06;
+  fermiGroup.rotation.x = Math.sin(time * 0.2) * 0.04;
+}
+
+function updateCooper(dt) {
+  cooperGroup.visible = state.cooper;
+  if (!state.cooper) return;
+  const a = time * 1.6;
+  cooperA.group.position.set(Math.cos(a) * 1.5, 0.25 * Math.sin(a * 2), Math.sin(a) * 1.5);
+  cooperB.group.position.set(-Math.cos(a) * 1.5, -0.25 * Math.sin(a * 2), -Math.sin(a) * 1.5);
+  cooperIons.forEach(io => {
+    io.m.position.y = -1.6 + Math.sin(time * 3 + io.phase) * 0.12;
+  });
+}
+
+function updateLeptons(dt) {
+  leptonGroup.visible = state.leptons;
+  if (!state.leptons) return;
+  leptonGroup.rotation.y += dt * 0.18;
+  leptonGroup.position.y = 17 + Math.sin(time * 0.7) * 0.35;
+}
+
+function updateHighlight() {
+  const obj = selectedObj || hoveredObj;
+  if (!obj) { highlight.visible = false; return; }
+  obj.getWorldPosition(_v);
+  highlight.position.copy(_v);
+  highlight.lookAt(camera.position);
+  const b = bodyMesh.get(obj.userData.bodyId);
+  const r = b ? b.radius : 1;
+  const sc = Math.max(r * 2.4, 0.16);
+  highlight.scale.set(sc, sc, sc);
+  highlight.material.opacity = selectedObj ? 0.8 : 0.4;
+  highlight.visible = true;
+}
+
+/* ---------- 主循环 ---------- */
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const eff = state.paused ? 0 : dt * state.speed;
+  if (!state.paused) time += dt * state.speed;
+
+  updateElectron(eff);
+  updateField(eff);
+  updateCloud(eff);
+  updateSpin(eff);
+  updateMoment(eff);
+  updateG2(eff);
+  updateWave(eff);
+  updateVirtual(eff);
+  updatePolar(eff);
+  updatePair(eff);
+  updateSlit(eff);
+  updateTunnel(eff);
+  updatePhoto(eff);
+  updateCompton(eff);
+  updateLevels(eff);
+  updateSynchro(eff);
+  updateFermi(eff);
+  updateCooper(eff);
+  updateLeptons(eff);
+  updateBursts(eff);
+
+  if (state.mode === 'cruise') {
+    t = (t + eff / LOOP_SECONDS) % 1;
+    camera.position.copy(posCurve.getPointAt(t));
+    camera.lookAt(ORIGIN);
+  } else {
+    if (followTarget) {
+      followTarget.getWorldPosition(_v3);
+      controls.target.lerp(_v3, 0.08);
+    } else {
+      controls.target.lerp(ORIGIN, 0.05);
+    }
+    controls.update();
+  }
+
+  allLabels.forEach(l => {
+    l.getWorldPosition(_v3);
+    const d = _v3.distanceTo(camera.position);
+    const need = l.userData.need ? l.userData.need() : true;
+    l.visible = state.labels && need && d > 2.4;
+    const s = THREE.MathUtils.clamp(d * 0.015, 0.3, 3.0);
+    l.scale.set(l.userData.aspect * s, s, 1);
+  });
+
+  updateHighlight();
+
+  if (state.levels) {
+    chartAcc += dt;
+    if (chartAcc > 0.12) {
+      chartAcc = 0;
+      drawChart();
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+/* ---------- 启动 ---------- */
+fieldGroup.visible = state.field;
+spinGroup.visible = state.spin;
+cloudGroup.visible = state.cloud;
+stars.visible = state.bg;
+writeReadout();
+sizeChart();
+animate();
+
+setTimeout(() => {
+  const ld = document.getElementById('loader');
+  if (ld) ld.classList.add('hide');
+}, 400);
+</script>
+</body>
+</html>
+</script>
+</body>
+</html>

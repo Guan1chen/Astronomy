@@ -1,0 +1,1328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>原子核 3D · 强相互作用的核心</title>
+<link rel="icon" href="data:," />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; color: #d8ecff; }
+  canvas { display: block; }
+  :root { --cyan: #6cddff; --soft: #9fc4dd; --line: rgba(110, 200, 255, .22); }
+
+  .vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(ellipse at center, transparent 42%, rgba(2,8,20,.42) 76%, rgba(0,0,0,.92) 100%);
+  }
+  .hud { position: fixed; z-index: 6; pointer-events: none; text-shadow: 0 2px 16px rgba(0,0,0,.95); }
+  .hud.tl { top: 22px; left: 28px; max-width: min(780px, calc(100vw - 56px)); }
+  .hud.tr { top: 24px; right: 28px; text-align: right; }
+  .hud h1 { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #eefaff; }
+  .hud .sub { margin-top: 6px; font-size: 12px; letter-spacing: .55px; opacity: .78; color: #a8cfe8; line-height: 1.55; }
+  .hud .hint { font-size: 10.5px; letter-spacing: .35px; opacity: .58; line-height: 1.75; color: #8fb4cc; }
+  .charges { margin-top: 11px; display: flex; flex-wrap: wrap; gap: 9px 15px; font-size: 10.5px; color: #9fc4dd; }
+  .charges span { display: inline-flex; align-items: center; gap: 6px; }
+  .charges i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; box-shadow: 0 0 10px currentColor; }
+
+  .readout {
+    position: fixed; top: 24px; left: 50%; z-index: 8; transform: translate(-50%, -12px) scale(.96);
+    min-width: 320px; max-width: calc(100vw - 40px); padding: 10px 18px 11px;
+    border: 1px solid rgba(110,205,255,.38); border-radius: 14px;
+    background: rgba(6,16,30,.78); color: #cfe9ff; font-size: 11px; letter-spacing: .08em;
+    backdrop-filter: blur(10px); box-shadow: 0 0 34px rgba(70,170,255,.2);
+    opacity: 0; pointer-events: none; transition: opacity .35s ease, transform .35s ease;
+  }
+  .readout.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .ro-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .ro-name { font-size: 13px; font-weight: 600; color: #eaf7ff; }
+  .ro-val { font-size: 11px; color: #9fe4ff; white-space: nowrap; }
+  .ro-dot { width: 7px; height: 7px; border-radius: 50%; background: #7fe0ff; box-shadow: 0 0 12px #5fd8ff; display: inline-block; margin-right: 8px; animation: roPulse .95s ease-in-out infinite alternate; }
+  @keyframes roPulse { from { opacity: .35; transform: scale(.8); } to { opacity: 1; transform: scale(1.3); } }
+  .ro-sub { margin-top: 7px; font-size: 10.5px; color: #86aecb; line-height: 1.5; }
+  .ro-track { margin-top: 8px; height: 2px; border-radius: 2px; background: rgba(120,190,255,.16); overflow: hidden; }
+  .ro-fill { height: 100%; width: 77%; background: linear-gradient(90deg, #ff6682, #9fe4ff); transition: width .4s ease; }
+
+  .controls {
+    position: fixed; left: 22px; bottom: max(20px, env(safe-area-inset-bottom)); z-index: 30;
+    display: grid; grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 6px; width: min(690px, calc(100vw - 410px));
+  }
+  button.ctl {
+    appearance: none; min-height: 43px; padding: 7px 2px 6px; border-radius: 9px;
+    border: 1px solid rgba(90,170,230,.22); background: rgba(6,16,32,.76);
+    color: #cfe2f5; font-size: 10px; letter-spacing: .02em; cursor: pointer;
+    backdrop-filter: blur(10px); transition: border-color .2s, background .2s, box-shadow .2s;
+    font-family: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    white-space: nowrap;
+  }
+  button.ctl:hover { border-color: rgba(120,215,255,.62); background: rgba(14,46,78,.92); box-shadow: 0 0 20px rgba(70,160,230,.24); }
+  button.ctl:focus-visible, .panel .close:focus-visible { outline: 2px solid #9fe4ff; outline-offset: 2px; }
+  button.ctl.on { border-color: rgba(150,230,255,.72); background: rgba(24,76,118,.62); color: #f0faff; }
+  button.ctl kbd { padding: 0 5px; border-radius: 4px; border: 1px solid rgba(130,205,245,.24); background: rgba(170,225,255,.06); font-size: 8.5px; color: #8fb8d8; font-family: inherit; line-height: 1.3; }
+  button.ctl.on kbd { color: #c8ecff; border-color: rgba(150,225,255,.42); }
+
+  .panel {
+    position: fixed; right: 22px; bottom: 20px; z-index: 30; width: 356px; max-width: calc(100vw - 52px);
+    max-height: calc(100vh - 60px); overflow-y: auto; padding: 18px 22px 20px;
+    border: 1px solid rgba(100,190,255,.24); border-radius: 16px;
+    background: linear-gradient(160deg, rgba(6,20,38,.95), rgba(2,7,15,.94));
+    backdrop-filter: blur(14px); box-shadow: 0 22px 60px rgba(0,0,0,.62);
+    opacity: 0; transform: translateY(18px); pointer-events: none; transition: opacity .35s, transform .4s;
+  }
+  .panel.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  .panel .eyebrow { font-size: 10px; letter-spacing: .24em; color: #6fb0d8; }
+  .panel h2 { margin-top: 8px; font-size: 20px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 12px currentColor; flex: none; }
+  .panel p { margin-top: 11px; font-size: 12.5px; line-height: 1.78; color: #d2e6f5; }
+  .panel .close { position: absolute; top: 9px; right: 10px; cursor: pointer; width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: #6fb0d8; font-size: 19px; }
+  .panel .close:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .facts { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; padding-top: 12px; border-top: 1px solid rgba(100,190,255,.16); }
+  .facts .fk { font-size: 10px; letter-spacing: .1em; color: #6fb0d8; }
+  .facts .fv { display: block; margin-top: 4px; font-size: 12px; font-weight: 500; color: #eef6ff; }
+
+  .chart {
+    position: fixed; right: 22px; top: 150px; z-index: 26; width: 318px; padding: 12px 14px 10px;
+    border: 1px solid rgba(100,195,255,.24); border-radius: 14px; background: rgba(5,16,30,.88);
+    backdrop-filter: blur(12px); box-shadow: 0 18px 46px rgba(0,0,0,.5);
+    opacity: 0; transform: translateX(14px); pointer-events: none; transition: opacity .35s, transform .35s;
+  }
+  .chart.show { opacity: 1; transform: translateX(0); }
+  .chart .ct { font-size: 10px; letter-spacing: .18em; color: #6fb0d8; }
+  .chart canvas { display: block; width: 100%; height: 158px; margin-top: 6px; }
+  .chart .cf { margin-top: 4px; font-size: 10px; color: #8fb4cc; line-height: 1.6; }
+
+  .loader { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 30px; text-align: center; background: #000; color: #8fc0e8; font-size: 15px; letter-spacing: 4px; transition: opacity .8s; }
+  .loader.hide { opacity: 0; pointer-events: none; }
+
+  @media (max-width: 1420px) { .hud.tr { display: none; } .readout { top: 132px; } }
+  @media (max-width: 1140px) { .controls { grid-template-columns: repeat(5, minmax(0,1fr)); width: calc(100vw - 410px); } }
+  @media (max-width: 900px) {
+    .hud.tl { top: 14px; left: 14px; max-width: calc(100vw - 28px); }
+    .hud.tl h1 { font-size: 18px; }
+    .hud.tl .sub:nth-child(3) { display: none; }
+    .controls { width: calc(100vw - 24px); grid-template-columns: repeat(5, minmax(0,1fr)); bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; gap: 4px; }
+    button.ctl { min-height: 39px; font-size: 9px; }
+    .panel { left: 12px; right: 12px; bottom: 12px; width: auto; }
+    .chart { top: auto; right: 12px; bottom: 270px; width: min(318px, calc(100vw - 24px)); }
+    .readout { top: 122px; min-width: 280px; }
+  }
+  @media (max-width: 520px) {
+    .charges { gap: 7px 10px; font-size: 9px; }
+    .hud .sub { font-size: 10px; }
+    .readout { top: 112px; min-width: 0; width: calc(100vw - 28px); }
+    .ro-row { gap: 8px; }
+    .chart { display: none; }
+  }
+  @media (pointer: coarse) { button.ctl { min-height: 43px; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="vignette"></div>
+
+<header class="hud tl">
+  <h1>原子核 · 强相互作用的核心</h1>
+  <div class="sub" id="subtitle">NUCLEUS · 碳-12 · 6 质子 + 6 中子 · 核尺度约 10⁻¹⁴ m</div>
+  <div class="sub" style="opacity:.45">※ 核子尺寸、间距与运动均为概念化示意；真实原子核不是坚硬小球的固定排列</div>
+  <div class="charges">
+    <span style="color:#ff6b83"><i></i>质子 p⁺</span>
+    <span style="color:#62aaff"><i></i>中子 n⁰</span>
+    <span style="color:#ffd166"><i></i>上夸克 u</span>
+    <span style="color:#b99aff"><i></i>下夸克 d</span>
+  </div>
+</header>
+
+<div class="hud tr">
+  <div class="hint">拖拽旋转 · 滚轮缩放 · 点击核子查看档案</div>
+  <div class="hint" style="opacity:.45">␣ 暂停 · S 速度 · V 视角 · R 重置 · L 标签 · I 档案 · B 星空 · Z 镜头 · U 全屏</div>
+  <div class="hint" style="opacity:.45">Q 质子 · E 中子 · G 核力 · T 夸克 · C 核边界 · A α团簇 · D 自旋 · K 核壳层 · X 剖面</div>
+  <div class="hint" style="opacity:.45">W 结合能 · H 中子轰击 · J 核裂变 · P 链式反应 · N 碳/铀 · M 质量亏损</div>
+  <div class="hint" style="opacity:.45">Y β⁻衰变 · F α衰变 · O γ光子 · Esc 关闭面板</div>
+</div>
+
+<section class="readout show" id="readout" aria-live="polite">
+  <div class="ro-row"><span class="ro-name"><span class="ro-dot"></span><span id="ro-name">碳-12 · ¹²C</span></span><span class="ro-val" id="ro-val">Z = 6 · N = 6</span></div>
+  <div class="ro-sub" id="ro-sub">强相互作用克服质子间库仑斥力，将核子束缚在原子核内</div>
+  <div class="ro-track"><div class="ro-fill" id="ro-fill"></div></div>
+</section>
+
+<nav class="controls" id="controls" aria-label="原子核动画控制台"></nav>
+
+<aside class="chart" id="chart">
+  <div class="ct" id="chart-title">原子核结合能</div>
+  <canvas id="chart-canvas"></canvas>
+  <div class="cf" id="chart-foot"></div>
+</aside>
+
+<aside class="panel" id="panel" aria-label="核子档案">
+  <button class="close" id="panel-close" aria-label="关闭档案">×</button>
+  <div class="eyebrow" id="p-unit">原子核档案</div>
+  <h2><span class="dot" id="p-dot"></span><span id="p-name"></span></h2>
+  <p id="p-desc"></p>
+  <div class="facts" id="p-facts"></div>
+</aside>
+
+<div class="loader" id="loader">正在进入原子核内部…</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script id="nucleus-model">
+const NUCLEI = {
+  C12: { name: '碳-12', symbol: '¹²C', Z: 6, N: 6, atomicMass: 12, radius: 4.5, nucleonRadius: 0.76, camera: 27, bindingPerNucleon: 7.680 },
+  U235: { name: '铀-235', symbol: '²³⁵U', Z: 92, N: 143, atomicMass: 235.0439299, radius: 7.7, nucleonRadius: 0.54, camera: 42, bindingPerNucleon: 7.591 }
+};
+
+const CONTROLS = [
+  { id: 'pause', label: '暂停', key: '␣', code: 'Space' },
+  { id: 'speed', label: '速度 ×1', key: 'S', code: 'KeyS' },
+  { id: 'view', label: '自由视角', key: 'V', code: 'KeyV' },
+  { id: 'reset', label: '重置', key: 'R', code: 'KeyR' },
+  { id: 'labels', label: '标签', key: 'L', code: 'KeyL', on: true },
+  { id: 'info', label: '档案', key: 'I', code: 'KeyI' },
+  { id: 'bg', label: '星空', key: 'B', code: 'KeyB', on: true },
+  { id: 'zoom', label: '镜头', key: 'Z', code: 'KeyZ' },
+  { id: 'fullscreen', label: '全屏', key: 'U', code: 'KeyU' },
+  { id: 'protons', label: '质子', key: 'Q', code: 'KeyQ', on: true },
+  { id: 'neutrons', label: '中子', key: 'E', code: 'KeyE', on: true },
+  { id: 'forces', label: '核力', key: 'G', code: 'KeyG', on: true },
+  { id: 'quarks', label: '夸克', key: 'T', code: 'KeyT' },
+  { id: 'shell', label: '核边界', key: 'C', code: 'KeyC', on: true },
+  { id: 'clusters', label: 'α团簇', key: 'A', code: 'KeyA' },
+  { id: 'spin', label: '自旋', key: 'D', code: 'KeyD' },
+  { id: 'levels', label: '核壳层', key: 'K', code: 'KeyK' },
+  { id: 'slice', label: '剖面', key: 'X', code: 'KeyX' },
+  { id: 'binding', label: '结合能', key: 'W', code: 'KeyW' },
+  { id: 'bombard', label: '中子轰击', key: 'H', code: 'KeyH' },
+  { id: 'fission', label: '核裂变', key: 'J', code: 'KeyJ' },
+  { id: 'chain', label: '链式反应', key: 'P', code: 'KeyP' },
+  { id: 'nucleus', label: '碳 → 铀', key: 'N', code: 'KeyN' },
+  { id: 'mass', label: '质量亏损', key: 'M', code: 'KeyM' },
+  { id: 'beta', label: 'β⁻ 衰变', key: 'Y', code: 'KeyY' },
+  { id: 'alpha', label: 'α 衰变', key: 'F', code: 'KeyF' },
+  { id: 'gamma', label: 'γ 光子', key: 'O', code: 'KeyO' }
+];
+
+function seededRandom(seed) {
+  return function() {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function createNucleons(kind) {
+  const spec = NUCLEI[kind];
+  if (!spec) throw new Error('未知核素: ' + kind);
+  const random = seededRandom(kind === 'C12' ? 1206 : 23592);
+  const result = [];
+  if (kind === 'C12') {
+    const centers = [[-1.55, -0.9, 0], [1.55, -0.9, 0], [0, 1.8, 0]];
+    const tetra = [[1, 1, 1], [-1, -1, 1], [-1, 1, -1], [1, -1, -1]];
+    centers.forEach((center, cluster) => {
+      tetra.forEach((offset, j) => {
+        const local = offset.map(v => v * 0.61);
+        result.push({
+          id: result.length, type: j % 2 === 0 ? 'p' : 'n', cluster, local,
+          center: center.slice(), position: center.map((v, k) => v + local[k]), phase: random() * Math.PI * 2
+        });
+      });
+    });
+    return result;
+  }
+
+  const positions = [];
+  let attempts = 0;
+  while (positions.length < spec.Z + spec.N && attempts < 80000) {
+    attempts++;
+    const z = random() * 2 - 1;
+    const angle = random() * Math.PI * 2;
+    const radial = Math.sqrt(1 - z * z);
+    const r = spec.radius * Math.cbrt(random());
+    const p = [r * radial * Math.cos(angle), r * z * 0.88, r * radial * Math.sin(angle) * 0.96];
+    if (positions.every(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 0.92)) positions.push(p);
+  }
+  if (positions.length !== spec.Z + spec.N) throw new Error('核子布局未能收敛');
+  const types = Array.from({ length: spec.Z }, () => 'p').concat(Array.from({ length: spec.N }, () => 'n'));
+  for (let i = types.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [types[i], types[j]] = [types[j], types[i]];
+  }
+  return positions.map((position, id) => ({ id, type: types[id], position, cluster: -1, phase: random() * Math.PI * 2 }));
+}
+
+function bindingEnergyMeV(kind) {
+  const spec = NUCLEI[kind];
+  const hydrogenAtomMass = 1.00782503223;
+  const neutronMass = 1.00866491595;
+  const electronVoltsPerU = 931.49410242;
+  return (spec.Z * hydrogenAtomMass + spec.N * neutronMass - spec.atomicMass) * electronVoltsPerU;
+}
+
+function planFission(kind) {
+  if (kind !== 'U235') return null;
+  return { fragments: [95, 137], freeNeutrons: 3 };
+}
+
+function betaDecayCounts(kind) {
+  const spec = NUCLEI[kind];
+  return { Z: spec.Z + 1, N: spec.N - 1 };
+}
+
+function alphaDecayCounts(kind) {
+  const spec = NUCLEI[kind];
+  if (spec.Z < 2 || spec.N < 2) return null;
+  return { Z: spec.Z - 2, N: spec.N - 2 };
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const TAU = Math.PI * 2;
+const ORIGIN = new THREE.Vector3();
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = id => document.getElementById(id);
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const smooth = v => { v = clamp01(v); return v * v * (3 - 2 * v); };
+
+const state = {
+  paused: reducedMotion, speed: 1, mode: 'cruise', labels: true, bg: true,
+  protons: true, neutrons: true, forces: true, quarks: false, shell: true,
+  clusters: false, spin: false, levels: false, slice: false, binding: false,
+  mass: false, chain: false, nucleus: 'C12'
+};
+let time = 0;
+let zoomStep = 0;
+let nucleons = [];
+let currentPositions = [];
+let forcePairs = [];
+let selected = null;
+let hovered = null;
+let bombard = null;
+let fission = null;
+let fissionAssignment = new Map();
+let betaEvent = null;
+let alphaEvent = null;
+let gammaEvent = null;
+let chainStart = 0;
+let excitation = 0;
+let hiddenIds = new Set();
+let roTimer = null;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x01040a);
+scene.fog = new THREE.FogExp2(0x01040a, 0.0025);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 1800);
+camera.position.set(0, 7, NUCLEI.C12.camera);
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (error) {
+  $('loader').textContent = '当前浏览器无法创建 WebGL 场景，请启用硬件加速后重试。';
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.18;
+renderer.localClippingEnabled = true;
+document.body.prepend(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.rotateSpeed = 0.65;
+controls.minDistance = 4;
+controls.maxDistance = 150;
+controls.autoRotate = !reducedMotion;
+controls.autoRotateSpeed = 0.42;
+controls.target.copy(ORIGIN);
+
+scene.add(new THREE.AmbientLight(0x263c59, 1.45));
+const keyLight = new THREE.PointLight(0xd5efff, 42, 140, 1.5);
+keyLight.position.set(7, 10, 14);
+scene.add(keyLight);
+const rimLight = new THREE.PointLight(0x685cff, 34, 130, 1.5);
+rimLight.position.set(-12, -7, -10);
+scene.add(rimLight);
+const warmLight = new THREE.PointLight(0xff607c, 19, 90, 1.5);
+warmLight.position.set(10, -8, 4);
+scene.add(warmLight);
+
+function makeGlowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(.14, 'rgba(255,255,255,.9)');
+  gradient.addColorStop(.38, 'rgba(255,255,255,.28)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 256, 256);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+const glowTexture = makeGlowTexture();
+function glowSprite(color, scale, opacity = 1) {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTexture, color, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  }));
+  sprite.scale.set(scale, scale, 1);
+  return sprite;
+}
+
+function makeLabel(text, color = '#cdeeff') {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.font = '600 28px "Microsoft YaHei", sans-serif';
+  const width = Math.ceil(ctx.measureText(text).width) + 26;
+  canvas.width = width;
+  canvas.height = 48;
+  ctx.font = '600 28px "Microsoft YaHei", sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(3,12,25,.74)';
+  ctx.beginPath();
+  ctx.roundRect(1, 1, width - 2, 46, 10);
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = .48;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = color;
+  ctx.fillText(text, 13, 25);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }));
+  sprite.scale.set(width / 48 * 1.25, 1.25, 1);
+  sprite.renderOrder = 900;
+  return sprite;
+}
+
+function makeStars() {
+  const count = 3600;
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const random = seededRandom(9137);
+  for (let i = 0; i < count; i++) {
+    const theta = random() * TAU;
+    const z = random() * 2 - 1;
+    const r = 180 + random() * 650;
+    const radial = Math.sqrt(1 - z * z);
+    positions.set([r * radial * Math.cos(theta), r * z, r * radial * Math.sin(theta)], i * 3);
+    const brightness = .42 + random() * .58;
+    colors.set([brightness * .78, brightness * .9, brightness], i * 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return new THREE.Points(geometry, new THREE.PointsMaterial({ size: 1.25, vertexColors: true, transparent: true, opacity: .82, depthWrite: false }));
+}
+const stars = makeStars();
+scene.add(stars);
+
+const nucleusGroup = new THREE.Group();
+scene.add(nucleusGroup);
+const fieldGlow = glowSprite(0x326dff, 22, .18);
+nucleusGroup.add(fieldGlow);
+
+const sphereGeometry = new THREE.SphereGeometry(1, 20, 14);
+const protonMaterial = new THREE.MeshStandardMaterial({ color: 0xff5f7a, emissive: 0x8d142d, emissiveIntensity: .62, roughness: .3, metalness: .12 });
+const neutronMaterial = new THREE.MeshStandardMaterial({ color: 0x4b9eff, emissive: 0x123f91, emissiveIntensity: .7, roughness: .3, metalness: .12 });
+const protonMesh = new THREE.InstancedMesh(sphereGeometry, protonMaterial, 235);
+const neutronMesh = new THREE.InstancedMesh(sphereGeometry, neutronMaterial, 235);
+protonMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+neutronMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+protonMesh.userData.kind = 'p';
+neutronMesh.userData.kind = 'n';
+protonMesh.boundingSphere = new THREE.Sphere(ORIGIN.clone(), 80);
+neutronMesh.boundingSphere = new THREE.Sphere(ORIGIN.clone(), 80);
+nucleusGroup.add(protonMesh, neutronMesh);
+const protonInstanceMap = [];
+const neutronInstanceMap = [];
+
+const quarkGeometry = new THREE.SphereGeometry(1, 12, 9);
+const upQuarkMesh = new THREE.InstancedMesh(quarkGeometry, new THREE.MeshBasicMaterial({ color: 0xffd166 }), 705);
+const downQuarkMesh = new THREE.InstancedMesh(quarkGeometry, new THREE.MeshBasicMaterial({ color: 0xb99aff }), 705);
+upQuarkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+downQuarkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+nucleusGroup.add(upQuarkMesh, downQuarkMesh);
+const quarkLineArray = new Float32Array(235 * 3 * 2 * 3);
+const quarkLineGeometry = new THREE.BufferGeometry();
+quarkLineGeometry.setAttribute('position', new THREE.BufferAttribute(quarkLineArray, 3).setUsage(THREE.DynamicDrawUsage));
+const quarkLines = new THREE.LineSegments(quarkLineGeometry, new THREE.LineBasicMaterial({ color: 0xe8f4ff, transparent: true, opacity: .24, blending: THREE.AdditiveBlending, depthWrite: false }));
+nucleusGroup.add(quarkLines);
+
+const forceGeometry = new THREE.BufferGeometry();
+const forceLines = new THREE.LineSegments(forceGeometry, new THREE.LineBasicMaterial({ color: 0x79e7ff, transparent: true, opacity: .27, blending: THREE.AdditiveBlending, depthWrite: false }));
+nucleusGroup.add(forceLines);
+
+const boundaryMaterial = new THREE.ShaderMaterial({
+  uniforms: { uColor: { value: new THREE.Color(0x58cfff) }, uTime: { value: 0 }, uOpacity: { value: .16 } },
+  vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }`,
+  fragmentShader: `uniform vec3 uColor; uniform float uTime; uniform float uOpacity; varying vec3 vN; varying vec3 vV; void main(){ float rim=pow(1.-abs(dot(normalize(vN),normalize(vV))),2.4); float pulse=.88+.12*sin(uTime*1.4); gl_FragColor=vec4(uColor,rim*uOpacity*pulse); }`,
+  transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+});
+const boundary = new THREE.Mesh(new THREE.SphereGeometry(1, 56, 36), boundaryMaterial);
+nucleusGroup.add(boundary);
+
+const clusterGroup = new THREE.Group();
+const clusterCenters = [[-1.55, -.9, 0], [1.55, -.9, 0], [0, 1.8, 0]];
+clusterCenters.forEach((center, i) => {
+  const mesh = new THREE.Mesh(new THREE.TetrahedronGeometry(1.6), new THREE.MeshBasicMaterial({ color: i === 1 ? 0xb18cff : 0x6de2ff, wireframe: true, transparent: true, opacity: .28, depthWrite: false }));
+  mesh.position.fromArray(center);
+  mesh.userData.home = new THREE.Vector3().fromArray(center);
+  clusterGroup.add(mesh);
+});
+nucleusGroup.add(clusterGroup);
+
+const levelsGroup = new THREE.Group();
+[.58, .79, 1.02].forEach((scale, i) => {
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({ color: [0x68dfff, 0x9988ff, 0xffca7a][i], wireframe: true, transparent: true, opacity: .075, depthWrite: false }));
+  shell.userData.scale = scale;
+  levelsGroup.add(shell);
+});
+nucleusGroup.add(levelsGroup);
+
+const spinGroup = new THREE.Group();
+nucleusGroup.add(spinGroup);
+const labelGroup = new THREE.Group();
+nucleusGroup.add(labelGroup);
+
+const selectionGlow = glowSprite(0xe9f8ff, 3.5, .7);
+selectionGlow.visible = false;
+nucleusGroup.add(selectionGlow);
+
+const fragmentGroup = new THREE.Group();
+const fragmentShells = [0x73dfff, 0xff9bb0].map(color => {
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20), new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity: .12, depthWrite: false }));
+  fragmentGroup.add(shell);
+  return shell;
+});
+fragmentGroup.visible = false;
+nucleusGroup.add(fragmentGroup);
+
+const projectileGroup = new THREE.Group();
+scene.add(projectileGroup);
+const incidentNeutron = new THREE.Group();
+const incidentBall = new THREE.Mesh(new THREE.SphereGeometry(.62, 18, 12), neutronMaterial.clone());
+incidentNeutron.add(incidentBall, glowSprite(0x58aaff, 3.6, .62));
+incidentNeutron.visible = false;
+projectileGroup.add(incidentNeutron);
+
+const betaGroup = new THREE.Group();
+const electron = new THREE.Mesh(new THREE.SphereGeometry(.22, 12, 8), new THREE.MeshBasicMaterial({ color: 0x70f4ff }));
+const antineutrino = glowSprite(0xf7e6ff, 1.2, .85);
+betaGroup.add(electron, antineutrino, glowSprite(0x70f4ff, 1.6, .5));
+betaGroup.visible = false;
+scene.add(betaGroup);
+
+const alphaGroup = new THREE.Group();
+[[.36,.36,.36],[-.36,-.36,.36],[-.36,.36,-.36],[.36,-.36,-.36]].forEach((p, i) => {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(.42, 14, 10), i % 2 === 0 ? protonMaterial.clone() : neutronMaterial.clone());
+  mesh.position.fromArray(p);
+  alphaGroup.add(mesh);
+});
+alphaGroup.add(glowSprite(0xe5f5ff, 4.5, .45));
+alphaGroup.visible = false;
+scene.add(alphaGroup);
+
+const gammaGroup = new THREE.Group();
+for (let i = 0; i < 3; i++) {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1, .025, 6, 96), new THREE.MeshBasicMaterial({ color: 0xffe79a, transparent: true, opacity: .7, blending: THREE.AdditiveBlending, depthWrite: false }));
+  ring.rotation.set(i * .7, i * .9, i * .3);
+  gammaGroup.add(ring);
+}
+const photon = glowSprite(0xffe79a, 2.8, .9);
+gammaGroup.add(photon);
+gammaGroup.visible = false;
+scene.add(gammaGroup);
+
+const chainGroup = new THREE.Group();
+scene.add(chainGroup);
+const chainNodePositions = [[18,8,-5],[18,-8,-5],[5,17,-8],[33,16,-13],[35,0,-13],[31,-18,-13],[5,31,-16],[-11,23,-13],[-8,-23,-11]];
+const chainNodes = [];
+const chainNodeGeometry = new THREE.SphereGeometry(2.15, 16, 12);
+chainNodePositions.forEach((position, i) => {
+  const group = new THREE.Group();
+  group.position.fromArray(position);
+  const material = new THREE.MeshStandardMaterial({ color: i % 2 ? 0x657dff : 0x588fff, emissive: 0x243fbb, emissiveIntensity: .4, transparent: true, opacity: .34, wireframe: true });
+  const ball = new THREE.Mesh(chainNodeGeometry, material);
+  group.add(ball, glowSprite(0x6b8fff, 7, .18));
+  const random = seededRandom(700 + i);
+  const points = new Float32Array(30 * 3);
+  for (let k = 0; k < 30; k++) {
+    const r = 1.8 * Math.cbrt(random());
+    const theta = random() * TAU;
+    const z = random() * 2 - 1;
+    points.set([r * Math.sqrt(1-z*z) * Math.cos(theta), r*z, r*Math.sqrt(1-z*z)*Math.sin(theta)], k*3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(points, 3));
+  group.add(new THREE.Points(geometry, new THREE.PointsMaterial({ color: 0xc6dcff, size: .32, transparent: true, opacity: .85 })));
+  chainGroup.add(group);
+  chainNodes.push(group);
+});
+const chainProjectiles = chainNodePositions.map((position, i) => {
+  const sprite = glowSprite(0x7dc7ff, 1.8, .85);
+  const start = i < 3 ? new THREE.Vector3() : chainNodePositions[i % 3];
+  sprite.userData.start = new THREE.Vector3().fromArray(start);
+  sprite.userData.end = new THREE.Vector3().fromArray(position);
+  sprite.userData.delay = i < 3 ? 0 : 2.2;
+  chainGroup.add(sprite);
+  return sprite;
+});
+chainGroup.visible = false;
+
+const clippingPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+const clippedMaterials = [protonMaterial, neutronMaterial, upQuarkMesh.material, downQuarkMesh.material, forceLines.material, quarkLines.material];
+function applyClipping() {
+  clippedMaterials.forEach(material => {
+    material.clippingPlanes = state.slice ? [clippingPlane] : [];
+    material.needsUpdate = true;
+  });
+}
+function applyNucleonTransparency() {
+  [protonMaterial, neutronMaterial].forEach(material => {
+    material.transparent = state.quarks;
+    material.opacity = state.quarks ? .22 : 1;
+    material.depthWrite = !state.quarks;
+    material.needsUpdate = true;
+  });
+}
+
+function clearLabelsAndSpin() {
+  labelGroup.children.forEach(sprite => { sprite.material.map.dispose(); sprite.material.dispose(); });
+  labelGroup.clear();
+  spinGroup.children.forEach(arrow => arrow.dispose());
+  spinGroup.clear();
+}
+
+function rebuildForcePairs() {
+  const pairs = [];
+  const spec = NUCLEI[state.nucleus];
+  for (let i = 0; i < nucleons.length; i++) {
+    const nearest = nucleons.map((n, j) => ({ j, d: new THREE.Vector3().fromArray(nucleons[i].position).distanceTo(new THREE.Vector3().fromArray(n.position)) }))
+      .filter(item => item.j !== i).sort((a, b) => a.d - b.d).slice(0, state.nucleus === 'C12' ? 3 : 2);
+    nearest.forEach(item => {
+      if (item.d < spec.radius * .72 && !pairs.some(pair => (pair[0] === item.j && pair[1] === i))) pairs.push([i, item.j]);
+    });
+  }
+  forcePairs = pairs;
+  forceGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pairs.length * 6), 3).setUsage(THREE.DynamicDrawUsage));
+}
+
+function resetTransient() {
+  bombard = null;
+  fission = null;
+  fissionAssignment = new Map();
+  betaEvent = null;
+  alphaEvent = null;
+  gammaEvent = null;
+  excitation = 0;
+  hiddenIds = new Set();
+  incidentNeutron.visible = false;
+  betaGroup.visible = false;
+  alphaGroup.visible = false;
+  gammaGroup.visible = false;
+  fragmentGroup.visible = false;
+  state.chain = false;
+  chainGroup.visible = false;
+  ['bombard','fission','chain','beta','alpha','gamma'].forEach(id => setOn(id, false));
+}
+
+function buildNucleus(kind) {
+  state.nucleus = kind;
+  resetTransient();
+  selected = null;
+  hovered = null;
+  selectionGlow.visible = false;
+  const model = createNucleons(kind);
+  nucleons = model.map(n => ({ ...n, home: new THREE.Vector3().fromArray(n.position) }));
+  currentPositions = nucleons.map(n => n.home.clone());
+  clearLabelsAndSpin();
+  nucleons.forEach((n, i) => {
+    if (kind === 'C12' || i % 24 === 0) {
+      const label = makeLabel(`${n.type === 'p' ? 'p⁺' : 'n⁰'} · ${String(i + 1).padStart(2, '0')}`, n.type === 'p' ? '#ff9bad' : '#91c7ff');
+      label.userData.nucleon = n;
+      labelGroup.add(label);
+    }
+    if (kind === 'C12' || i % 10 === 0) {
+      const arrow = new THREE.ArrowHelper(new THREE.Vector3(0, i % 2 ? -1 : 1, 0), n.home, kind === 'C12' ? 1.6 : 1.15, n.type === 'p' ? 0xff9bad : 0x91c7ff, .42, .24);
+      arrow.userData.nucleon = n;
+      spinGroup.add(arrow);
+    }
+  });
+  rebuildForcePairs();
+  const spec = NUCLEI[kind];
+  boundary.scale.set(spec.radius * 1.17, spec.radius * (kind === 'U235' ? 1.02 : 1.17), spec.radius * 1.12);
+  levelsGroup.children.forEach(shell => shell.scale.setScalar(spec.radius * shell.userData.scale));
+  fieldGlow.scale.setScalar(kind === 'C12' ? 22 : 36);
+  clusterGroup.visible = kind === 'C12' && state.clusters;
+  $('subtitle').textContent = `NUCLEUS · ${spec.name} · ${spec.Z} 质子 + ${spec.N} 中子 · 核尺度约 10⁻¹⁴–10⁻¹³ m`;
+  setControlLabel('nucleus', kind === 'C12' ? '碳 → 铀' : '铀 → 碳');
+  zoomStep = 0;
+  camera.position.set(0, kind === 'C12' ? 7 : 11, spec.camera);
+  controls.target.copy(ORIGIN);
+  writeReadout();
+}
+
+function currentCounts() {
+  let Z = 0, N = 0;
+  nucleons.forEach(n => {
+    if (hiddenIds.has(n.id)) return;
+    if (n.type === 'p') Z++; else N++;
+  });
+  return { Z, N };
+}
+
+function writeReadout() {
+  const spec = NUCLEI[state.nucleus];
+  const counts = currentCounts();
+  $('ro-name').textContent = `${spec.name} · ${spec.symbol}`;
+  $('ro-val').textContent = `Z = ${counts.Z} · N = ${counts.N}`;
+  $('ro-sub').textContent = state.chain
+    ? '链式反应 · 一个裂变事件中子诱发后续裂变（时间与空间均压缩示意）'
+    : fission
+      ? '核裂变 · 重核分裂为较轻碎片，释放自由中子与约 200 MeV 能量'
+      : state.mass
+        ? `质量亏损 → 结合能 ${bindingEnergyMeV(state.nucleus).toFixed(2)} MeV · 每核子约 ${spec.bindingPerNucleon.toFixed(2)} MeV`
+        : state.levels
+          ? '核壳层模型 · 核子填充独立能级；线框仅表示壳层，不是电子轨道'
+          : state.quarks
+            ? '质子 uud · 中子 udd · 核子内部的夸克由胶子场束缚'
+            : state.spin
+              ? '核子自旋 · 箭头表示角动量方向；自旋对齐影响原子核的整体角动量'
+              : '强相互作用克服质子间库仑斥力，将核子束缚在原子核内';
+  $('ro-fill').style.width = `${spec.bindingPerNucleon / 10 * 100}%`;
+}
+function flashReadout(text) {
+  clearTimeout(roTimer);
+  $('ro-sub').textContent = text;
+  roTimer = setTimeout(writeReadout, 3200);
+}
+
+const panel = $('panel');
+function showPanel(kind, nucleon = null) {
+  selected = nucleon;
+  const spec = NUCLEI[state.nucleus];
+  let data;
+  if (kind === 'p' || kind === 'n') {
+    const proton = kind === 'p';
+    data = {
+      unit: `核子档案 · #${String(nucleon.id + 1).padStart(3, '0')}`,
+      name: proton ? '质子 · uud' : '中子 · udd', color: proton ? '#ff6b83' : '#62aaff',
+      desc: proton
+        ? '质子带一个单位正电荷，由两个上夸克与一个下夸克组成。原子核中的质子数决定元素种类；核力在短距离内把质子与其他核子束缚在一起。'
+        : '中子整体不带电，由一个上夸克与两个下夸克组成。自由中子会发生 β⁻ 衰变，而核内中子在合适环境下可以保持稳定。',
+      facts: proton ? [['电荷','+1 e'],['自旋','1/2'],['夸克组成','uud'],['质量','约 938.27 MeV/c²'],['核内角色','决定原子序数'],['尺度','约 0.84 fm']] : [['电荷','0'],['自旋','1/2'],['夸克组成','udd'],['质量','约 939.57 MeV/c²'],['核内角色','增强核力束缚'],['自由态半衰期','约 10.2 min']]
+    };
+  } else {
+    data = {
+      unit: '原子核档案', name: `${spec.name} · ${spec.symbol}`, color: '#7fe0ff',
+      desc: state.nucleus === 'C12'
+        ? '碳-12 含 6 个质子与 6 个中子，是碳元素最常见的同位素，也是原子质量单位定义的基准。动画用三处 α 团簇表现核结构的一种概念化图像，而非直接测量出的静态形状。'
+        : '铀-235 含 92 个质子与 143 个中子，可吸收热中子形成激发态铀-236，随后发生裂变。碎片、自由中子和约 200 MeV 能量共同构成裂变释放的产物。',
+      facts: [['质子数 Z', spec.Z],['中子数 N', spec.N],['质量数 A', spec.Z + spec.N],['总结合能', bindingEnergyMeV(state.nucleus).toFixed(2) + ' MeV'],['每核子结合能', spec.bindingPerNucleon.toFixed(3) + ' MeV'],['显示方式','概念化核子模型']]
+    };
+  }
+  $('p-unit').textContent = data.unit;
+  $('p-name').textContent = data.name;
+  $('p-dot').style.color = data.color;
+  $('p-dot').style.background = data.color;
+  $('p-desc').textContent = data.desc;
+  $('p-facts').replaceChildren();
+  data.facts.forEach(([key, value]) => {
+    const item = document.createElement('div');
+    const k = document.createElement('span');
+    const v = document.createElement('strong');
+    k.className = 'fk'; k.textContent = key;
+    v.className = 'fv'; v.textContent = value;
+    item.append(k, v);
+    $('p-facts').append(item);
+  });
+  panel.classList.add('show');
+  setOn('info', true);
+}
+function hidePanel() {
+  panel.classList.remove('show');
+  selected = null;
+  selectionGlow.visible = false;
+  setOn('info', false);
+}
+$('panel-close').addEventListener('click', hidePanel);
+
+const buttons = {};
+CONTROLS.forEach(control => {
+  const button = document.createElement('button');
+  button.className = 'ctl' + (control.on ? ' on' : '');
+  button.id = 'btn-' + control.id;
+  button.type = 'button';
+  button.title = `${control.label}（${control.key}）`;
+  button.setAttribute('aria-pressed', String(Boolean(control.on)));
+  const label = document.createElement('span');
+  label.textContent = control.label;
+  const key = document.createElement('kbd');
+  key.textContent = control.key;
+  button.append(label, key);
+  button.addEventListener('click', () => ACTIONS[control.id]());
+  $('controls').append(button);
+  buttons[control.id] = button;
+});
+function setControlLabel(id, text) {
+  const button = buttons[id];
+  if (button) button.firstChild.textContent = text;
+}
+function setOn(id, on) {
+  const button = buttons[id];
+  if (!button) return;
+  button.classList.toggle('on', on);
+  button.setAttribute('aria-pressed', String(on));
+}
+function pulseButton(id) {
+  setOn(id, true);
+  setTimeout(() => setOn(id, false), 1000);
+}
+function enterFree() {
+  state.mode = 'free';
+  controls.autoRotate = false;
+  setControlLabel('view', '巡航视角');
+  setOn('view', true);
+}
+function enterCruise() {
+  state.mode = 'cruise';
+  controls.autoRotate = !state.paused && !reducedMotion;
+  setControlLabel('view', '自由视角');
+  setOn('view', false);
+}
+function doZoom() {
+  enterFree();
+  const base = NUCLEI[state.nucleus].camera;
+  const distances = [base * .55, base * .3, base];
+  const distance = distances[zoomStep % distances.length];
+  zoomStep = (zoomStep + 1) % distances.length;
+  const direction = camera.position.clone().sub(controls.target).normalize();
+  camera.position.copy(controls.target).addScaledVector(direction, distance);
+  flashReadout(`镜头距离 ${distance.toFixed(1)} 单位 · 可继续滚轮微调`);
+}
+
+function toggleChart(kind) {
+  state[kind] = !state[kind];
+  ['binding','mass','levels'].forEach(id => { if (id !== kind) state[id] = false; });
+  setOn('binding', state.binding);
+  setOn('mass', state.mass);
+  setOn('levels', state.levels);
+  $('chart').classList.toggle('show', state.binding || state.mass || state.levels);
+  levelsGroup.visible = state.levels;
+  drawChart();
+  writeReadout();
+}
+
+function prepareUranium() {
+  if (state.nucleus !== 'U235' || fission || alphaEvent) buildNucleus('U235');
+  else resetTransient();
+}
+function triggerBombard() {
+  prepareUranium();
+  bombard = { start: time, hit: false };
+  incidentNeutron.visible = true;
+  setOn('bombard', true);
+  flashReadout('中子轰击 · ²³⁵U + n → ²³⁶U* · 复合核进入激发态');
+}
+function triggerFission() {
+  prepareUranium();
+  const plan = planFission('U235');
+  const sorted = nucleons.slice().sort((a, b) => a.home.x - b.home.x);
+  const free = sorted.filter(n => n.type === 'n').sort((a, b) => Math.abs(a.home.x) - Math.abs(b.home.x)).slice(0, plan.freeNeutrons);
+  const freeIds = new Set(free.map(n => n.id));
+  const remaining = sorted.filter(n => !freeIds.has(n.id));
+  fissionAssignment = new Map();
+  remaining.forEach((n, i) => fissionAssignment.set(n.id, i < plan.fragments[0] ? 'light' : 'heavy'));
+  free.forEach((n, i) => {
+    fissionAssignment.set(n.id, 'free');
+    n.freeDirection = new THREE.Vector3(Math.cos(i * TAU / 3), (i - 1) * .55, Math.sin(i * TAU / 3)).normalize();
+  });
+  fission = { start: time };
+  fragmentGroup.visible = true;
+  setOn('fission', true);
+  writeReadout();
+}
+function toggleChain() {
+  if (state.chain) {
+    state.chain = false;
+    chainGroup.visible = false;
+    setOn('chain', false);
+    writeReadout();
+    return;
+  }
+  prepareUranium();
+  state.chain = true;
+  chainStart = time;
+  chainGroup.visible = true;
+  setOn('chain', true);
+  enterFree();
+  camera.position.set(0, 23, 65);
+  controls.target.set(6, 2, -4);
+  writeReadout();
+}
+function triggerBeta() {
+  resetTransient();
+  const candidate = nucleons.filter(n => n.type === 'n').sort((a, b) => b.home.length() - a.home.length())[0];
+  if (!candidate) { flashReadout('当前核中已没有可演示 β⁻ 衰变的中子'); return; }
+  betaEvent = { start: time, nucleon: candidate, changed: false, direction: candidate.home.clone().normalize() };
+  betaGroup.visible = true;
+  setOn('beta', true);
+  flashReadout('β⁻ 衰变 · n → p + e⁻ + ν̄ₑ · 质量数不变（过程演示）');
+}
+function triggerAlpha() {
+  prepareUranium();
+  const direction = new THREE.Vector3(1, .4, .2).normalize();
+  const chosen = [];
+  ['p','n'].forEach(type => {
+    nucleons.filter(n => n.type === type).sort((a, b) => b.home.dot(direction) - a.home.dot(direction)).slice(0, 2).forEach(n => chosen.push(n));
+  });
+  const origin = chosen.reduce((sum, n) => sum.add(n.home), new THREE.Vector3()).multiplyScalar(.25);
+  alphaEvent = { start: time, ids: chosen.map(n => n.id), origin, direction, ejected: false };
+  alphaGroup.position.copy(origin);
+  alphaGroup.visible = true;
+  setOn('alpha', true);
+  flashReadout('α 衰变 · 释放由 2 个质子与 2 个中子组成的 ⁴He 核');
+}
+function triggerGamma() {
+  gammaEvent = { start: time };
+  gammaGroup.visible = true;
+  setOn('gamma', true);
+  flashReadout('γ 退激 · 激发态原子核跃迁到低能级，不改变自己的 Z 与 N');
+}
+
+const ACTIONS = {
+  pause() {
+    state.paused = !state.paused;
+    setControlLabel('pause', state.paused ? '播放' : '暂停');
+    setOn('pause', state.paused);
+    controls.autoRotate = !state.paused && state.mode === 'cruise' && !reducedMotion;
+  },
+  speed() {
+    const speeds = [1, 2, 4, .5];
+    state.speed = speeds[(speeds.indexOf(state.speed) + 1) % speeds.length];
+    setControlLabel('speed', '速度 ×' + state.speed);
+    setOn('speed', state.speed !== 1);
+  },
+  view() { state.mode === 'cruise' ? enterFree() : enterCruise(); },
+  reset() {
+    const wasPaused = state.paused;
+    Object.assign(state, { speed: 1, labels: true, bg: true, protons: true, neutrons: true, forces: true, quarks: false, shell: true, clusters: false, spin: false, levels: false, slice: false, binding: false, mass: false, chain: false });
+    stars.visible = true;
+    $('chart').classList.remove('show');
+    hidePanel();
+    buildNucleus('C12');
+    applyClipping();
+    applyNucleonTransparency();
+    Object.keys(buttons).forEach(id => setOn(id, ['labels','bg','protons','neutrons','forces','shell'].includes(id)));
+    setControlLabel('speed', '速度 ×1');
+    state.paused = wasPaused;
+    setControlLabel('pause', state.paused ? '播放' : '暂停');
+    setOn('pause', state.paused);
+    enterCruise();
+    flashReadout('已恢复碳-12 初始场景');
+  },
+  labels() { state.labels = !state.labels; setOn('labels', state.labels); },
+  info() { panel.classList.contains('show') ? hidePanel() : showPanel('nucleus'); },
+  bg() { state.bg = !state.bg; stars.visible = state.bg; setOn('bg', state.bg); },
+  zoom: doZoom,
+  async fullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      flashReadout('当前环境未允许全屏，可使用浏览器的全屏功能');
+    }
+  },
+  protons() { state.protons = !state.protons; protonMesh.visible = state.protons; setOn('protons', state.protons); },
+  neutrons() { state.neutrons = !state.neutrons; neutronMesh.visible = state.neutrons; setOn('neutrons', state.neutrons); },
+  forces() { state.forces = !state.forces; forceLines.visible = state.forces; setOn('forces', state.forces); },
+  quarks() { state.quarks = !state.quarks; upQuarkMesh.visible = downQuarkMesh.visible = quarkLines.visible = state.quarks; setOn('quarks', state.quarks); applyNucleonTransparency(); writeReadout(); },
+  shell() { state.shell = !state.shell; setOn('shell', state.shell); },
+  clusters() {
+    if (state.nucleus !== 'C12') buildNucleus('C12');
+    state.clusters = !state.clusters;
+    clusterGroup.visible = state.clusters;
+    setOn('clusters', state.clusters);
+    flashReadout(state.clusters ? '三 α 团簇 · 12 个核子分为三组 2p + 2n；团簇位置为模型示意' : '恢复紧凑核子布局');
+  },
+  spin() {
+    state.spin = !state.spin;
+    spinGroup.visible = state.spin;
+    setOn('spin', state.spin);
+    writeReadout();
+  },
+  levels() { toggleChart('levels'); },
+  slice() { state.slice = !state.slice; setOn('slice', state.slice); applyClipping(); flashReadout(state.slice ? '剖面观察 · 移除左半侧以显示核子内部层次' : '恢复完整原子核'); },
+  binding() { toggleChart('binding'); },
+  bombard: triggerBombard,
+  fission: triggerFission,
+  chain: toggleChain,
+  nucleus() { buildNucleus(state.nucleus === 'C12' ? 'U235' : 'C12'); flashReadout(state.nucleus === 'C12' ? '已切换碳-12 · 适合观察核子、夸克与 α 团簇' : '已切换铀-235 · 235 个核子采用实例化渲染'); },
+  mass() { toggleChart('mass'); },
+  beta: triggerBeta,
+  alpha: triggerAlpha,
+  gamma: triggerGamma
+};
+
+const KEYMAP = Object.fromEntries(CONTROLS.map(control => [control.code, control.id]));
+window.addEventListener('keydown', event => {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+  if (event.code === 'Escape') { hidePanel(); return; }
+  const id = KEYMAP[event.code];
+  if (id) { event.preventDefault(); buttons[id].click(); }
+});
+
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let downX = 0, downY = 0, moved = 0;
+function setMouse(event) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.set((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1);
+}
+function pickNucleon() {
+  raycaster.setFromCamera(mouse, camera);
+  const targets = [protonMesh, neutronMesh].filter(mesh => mesh.visible && mesh.count > 0);
+  const hit = raycaster.intersectObjects(targets, false)[0];
+  if (!hit) return null;
+  return (hit.object.userData.kind === 'p' ? protonInstanceMap : neutronInstanceMap)[hit.instanceId] || null;
+}
+renderer.domElement.addEventListener('pointerdown', event => {
+  downX = event.clientX; downY = event.clientY; moved = 0;
+  if (state.mode === 'cruise') enterFree();
+});
+renderer.domElement.addEventListener('pointermove', event => {
+  moved = Math.max(moved, Math.abs(event.clientX - downX) + Math.abs(event.clientY - downY));
+  if (moved < 5) {
+    setMouse(event);
+    hovered = pickNucleon();
+    renderer.domElement.style.cursor = hovered ? 'pointer' : 'grab';
+  }
+});
+renderer.domElement.addEventListener('pointerup', event => {
+  if (moved < 6) {
+    setMouse(event);
+    const hit = pickNucleon();
+    if (hit) showPanel(hit.type, hit); else hidePanel();
+  }
+});
+renderer.domElement.addEventListener('pointerleave', () => { hovered = null; });
+
+const matrix = new THREE.Matrix4();
+const quaternion = new THREE.Quaternion();
+const scaleVector = new THREE.Vector3();
+const tempPosition = new THREE.Vector3();
+const quarkOffsets = [new THREE.Vector3(1,1,1), new THREE.Vector3(-1,-1,1), new THREE.Vector3(-1,1,-1)];
+
+function updateNucleons() {
+  const spec = NUCLEI[state.nucleus];
+  let pCount = 0, nCount = 0, uCount = 0, dCount = 0, qLine = 0;
+  const fissionProgress = fission ? smooth((time - fission.start - .45) / 5.2) : 0;
+  const clusterSpread = state.clusters && state.nucleus === 'C12' ? 1 : 0;
+  const massSpread = state.mass ? 1.18 : 1;
+  excitation *= .965;
+
+  nucleons.forEach((n, i) => {
+    const position = currentPositions[i].copy(n.home);
+    if (n.cluster >= 0 && clusterSpread) position.addScaledVector(new THREE.Vector3().fromArray(n.center), .48 * clusterSpread);
+    position.multiplyScalar(massSpread);
+    const vibration = state.nucleus === 'C12' ? .075 : .035;
+    position.x += Math.sin(time * 1.55 + n.phase) * vibration;
+    position.y += Math.cos(time * 1.32 + n.phase * 1.3) * vibration;
+    position.z += Math.sin(time * 1.17 + n.phase * .7) * vibration;
+    if (excitation > .01) position.multiplyScalar(1 + Math.sin(time * 13 + n.phase) * excitation * .08);
+
+    if (fission) {
+      const assignment = fissionAssignment.get(n.id);
+      if (assignment === 'light') position.add(new THREE.Vector3(-12 * fissionProgress, -1.5 * fissionProgress, 0));
+      if (assignment === 'heavy') position.add(new THREE.Vector3(12 * fissionProgress, 1.5 * fissionProgress, 0));
+      if (assignment === 'free') position.addScaledVector(n.freeDirection, 19 * fissionProgress);
+    }
+    if (alphaEvent && alphaEvent.ejected && hiddenIds.has(n.id)) {
+      matrix.makeScale(0, 0, 0);
+      if (n.type === 'p') protonMesh.setMatrixAt(pCount++, matrix); else neutronMesh.setMatrixAt(nCount++, matrix);
+      return;
+    }
+
+    const selectedScale = selected === n ? 1.2 : hovered === n ? 1.12 : 1;
+    scaleVector.setScalar(spec.nucleonRadius * selectedScale);
+    matrix.compose(position, quaternion, scaleVector);
+    if (n.type === 'p') {
+      protonMesh.setMatrixAt(pCount, matrix);
+      protonInstanceMap[pCount++] = n;
+    } else {
+      neutronMesh.setMatrixAt(nCount, matrix);
+      neutronInstanceMap[nCount++] = n;
+    }
+
+    if (state.quarks) {
+      const qPoints = [];
+      const flavors = n.type === 'p' ? ['u','u','d'] : ['u','d','d'];
+      quarkOffsets.forEach((offset, q) => {
+        const angle = time * .8 + n.phase + q * TAU / 3;
+        tempPosition.copy(offset).normalize().multiplyScalar(spec.nucleonRadius * .46);
+        tempPosition.applyAxisAngle(new THREE.Vector3(0,1,0), angle);
+        tempPosition.add(position);
+        qPoints.push(tempPosition.clone());
+        scaleVector.setScalar(spec.nucleonRadius * .23);
+        matrix.compose(tempPosition, quaternion, scaleVector);
+        if (flavors[q] === 'u') upQuarkMesh.setMatrixAt(uCount++, matrix);
+        else downQuarkMesh.setMatrixAt(dCount++, matrix);
+      });
+      [[0,1],[1,2],[2,0]].forEach(([a,b]) => {
+        qPoints[a].toArray(quarkLineArray, qLine); qLine += 3;
+        qPoints[b].toArray(quarkLineArray, qLine); qLine += 3;
+      });
+    }
+  });
+  protonMesh.count = pCount;
+  neutronMesh.count = nCount;
+  protonMesh.instanceMatrix.needsUpdate = true;
+  neutronMesh.instanceMatrix.needsUpdate = true;
+  upQuarkMesh.count = uCount;
+  downQuarkMesh.count = dCount;
+  upQuarkMesh.instanceMatrix.needsUpdate = true;
+  downQuarkMesh.instanceMatrix.needsUpdate = true;
+  quarkLineGeometry.setDrawRange(0, qLine / 3);
+  quarkLineGeometry.attributes.position.needsUpdate = true;
+
+  if (state.forces) {
+    const array = forceGeometry.attributes.position.array;
+    forcePairs.forEach(([a,b], i) => {
+      currentPositions[a].toArray(array, i * 6);
+      currentPositions[b].toArray(array, i * 6 + 3);
+    });
+    forceGeometry.attributes.position.needsUpdate = true;
+  }
+  labelGroup.children.forEach(label => {
+    const n = label.userData.nucleon;
+    label.position.copy(currentPositions[n.id]);
+    label.position.y += spec.nucleonRadius * 1.8;
+    label.visible = state.labels && !hiddenIds.has(n.id) && (n.type === 'p' ? state.protons : state.neutrons);
+  });
+  spinGroup.children.forEach(arrow => {
+    const n = arrow.userData.nucleon;
+    arrow.position.copy(currentPositions[n.id]);
+    arrow.visible = state.spin && !hiddenIds.has(n.id);
+  });
+  const focus = selected || hovered;
+  selectionGlow.visible = Boolean(focus) && !hiddenIds.has(focus?.id);
+  if (focus) {
+    selectionGlow.position.copy(currentPositions[focus.id]);
+    selectionGlow.scale.setScalar(spec.nucleonRadius * 4.2);
+  }
+  if (fission) {
+    fragmentShells[0].position.set(-12 * fissionProgress, -1.5 * fissionProgress, 0);
+    fragmentShells[1].position.set(12 * fissionProgress, 1.5 * fissionProgress, 0);
+    fragmentShells[0].scale.set(5.2, 4.2, 4.4);
+    fragmentShells[1].scale.set(6.1, 4.8, 5.0);
+    fragmentShells.forEach(shell => { shell.material.opacity = .13 * fissionProgress; });
+  }
+}
+
+function updateEvents() {
+  const spec = NUCLEI[state.nucleus];
+  boundary.visible = state.shell && !fission;
+  boundaryMaterial.uniforms.uTime.value = time;
+  clusterGroup.children.forEach((mesh, i) => {
+    mesh.position.copy(mesh.userData.home).multiplyScalar(state.clusters ? 1.48 : 1);
+    mesh.rotation.y = time * .12 + i;
+  });
+  levelsGroup.visible = state.levels;
+  forceLines.visible = state.forces;
+  spinGroup.visible = state.spin;
+  upQuarkMesh.visible = downQuarkMesh.visible = quarkLines.visible = state.quarks;
+
+  if (bombard) {
+    const p = clamp01((time - bombard.start) / 2.7);
+    incidentNeutron.position.set((1 - smooth(p)) * -spec.radius * 3.2, Math.sin(p * Math.PI) * .5, 0);
+    incidentNeutron.rotation.y = time * 4;
+    if (p >= 1 && !bombard.hit) {
+      bombard.hit = true;
+      incidentNeutron.visible = false;
+      excitation = 1;
+      flashReadout('复合核 ²³⁶U* 已形成 · 按 J 观察裂变，或按 H 再次轰击');
+      setOn('bombard', false);
+    }
+  }
+  if (betaEvent) {
+    const p = clamp01((time - betaEvent.start) / 4);
+    if (p > .22 && !betaEvent.changed) {
+      betaEvent.nucleon.type = 'p';
+      betaEvent.changed = true;
+      writeReadout();
+    }
+    const origin = currentPositions[betaEvent.nucleon.id];
+    electron.position.copy(origin).addScaledVector(betaEvent.direction, smooth(p) * 17);
+    antineutrino.position.copy(origin).addScaledVector(betaEvent.direction, -smooth(p) * 13);
+    betaGroup.children[2].position.copy(electron.position);
+    if (p >= 1) { betaGroup.visible = false; setOn('beta', false); }
+  }
+  if (alphaEvent) {
+    const p = clamp01((time - alphaEvent.start) / 5);
+    if (p > .16 && !alphaEvent.ejected) {
+      alphaEvent.ejected = true;
+      alphaEvent.ids.forEach(id => hiddenIds.add(id));
+      writeReadout();
+    }
+    alphaGroup.position.copy(alphaEvent.origin).addScaledVector(alphaEvent.direction, smooth(p) * 22);
+    alphaGroup.rotation.y = time * 1.5;
+    if (p >= 1) setOn('alpha', false);
+  }
+  if (gammaEvent) {
+    const p = clamp01((time - gammaEvent.start) / 2.8);
+    gammaGroup.children.slice(0, 3).forEach((ring, i) => {
+      const local = clamp01(p * 1.4 - i * .12);
+      ring.scale.setScalar(1 + local * spec.radius * 1.8);
+      ring.material.opacity = (1 - local) * .65;
+    });
+    photon.position.set(smooth(p) * 18, smooth(p) * 7, 0);
+    if (p >= 1) { gammaGroup.visible = false; setOn('gamma', false); }
+  }
+  if (state.chain) {
+    const elapsed = time - chainStart;
+    chainProjectiles.forEach((sprite, i) => {
+      const p = clamp01((elapsed - sprite.userData.delay - (i >= 3 ? (i - 3) * .22 : i * .25)) / 1.8);
+      sprite.position.lerpVectors(sprite.userData.start, sprite.userData.end, smooth(p));
+      sprite.visible = p > 0 && p < 1;
+    });
+    chainNodes.forEach((node, i) => {
+      const arrival = i < 3 ? 1.8 + i * .25 : 4 + (i - 3) * .22;
+      const pulse = Math.max(0, 1 - Math.abs(elapsed - arrival) * 1.3);
+      node.scale.setScalar(1 + pulse * .55);
+      node.rotation.y = time * .25 + i;
+      node.children[0].material.emissiveIntensity = .4 + pulse * 3;
+    });
+  }
+}
+
+function drawChart() {
+  const canvas = $('chart-canvas');
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(devicePixelRatio, 2);
+  canvas.width = Math.max(1, Math.round(rect.width * dpr));
+  canvas.height = Math.max(1, Math.round(rect.height * dpr));
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const w = rect.width, h = rect.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.font = '9px "Microsoft YaHei", sans-serif';
+  ctx.lineWidth = 1;
+
+  if (state.levels) {
+    $('chart-title').textContent = '核壳层 · 能级填充示意';
+    $('chart-foot').textContent = '幻数 2、8、20、28、50、82、126 对应闭壳层；能级间距并非按比例。';
+    const levels = [['1s₁/₂', 2], ['1p₃/₂', 4], ['1p₁/₂', 2], ['1d₅/₂', 6], ['2s₁/₂', 2], ['1d₃/₂', 4]];
+    levels.forEach(([name, capacity], i) => {
+      const y = 18 + i * 21;
+      ctx.strokeStyle = i === 2 ? '#ffca7a' : '#73cfe8';
+      ctx.globalAlpha = .8;
+      ctx.beginPath(); ctx.moveTo(74, y); ctx.lineTo(w - 58, y); ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#a9cadd'; ctx.fillText(name, 22, y + 3);
+      ctx.fillStyle = '#6f94ae'; ctx.fillText(`${capacity} 核子`, w - 52, y + 3);
+    });
+    return;
+  }
+  if (state.mass) {
+    const spec = NUCLEI[state.nucleus];
+    const binding = bindingEnergyMeV(state.nucleus);
+    $('chart-title').textContent = '质量亏损 → 结合能';
+    $('chart-foot').textContent = `${spec.name}：Δm·c² = ${binding.toFixed(2)} MeV · 平均每个核子 ${spec.bindingPerNucleon.toFixed(3)} MeV`;
+    const bars = [['自由核子总质量', 1, '#7898b8'], ['原子实际质量', .88, '#63d6ff']];
+    bars.forEach(([name, value, color], i) => {
+      const y = 45 + i * 53;
+      ctx.fillStyle = '#8caabd'; ctx.fillText(name, 10, y - 9);
+      const gradient = ctx.createLinearGradient(10, 0, w - 20, 0);
+      gradient.addColorStop(0, color); gradient.addColorStop(1, 'rgba(100,210,255,.12)');
+      ctx.fillStyle = gradient; ctx.fillRect(10, y, (w - 20) * value, 17);
+    });
+    ctx.strokeStyle = '#ffbd8a'; ctx.setLineDash([4,4]);
+    ctx.beginPath(); ctx.moveTo(10 + (w - 20) * .88, 30); ctx.lineTo(10 + (w - 20) * .88, 130); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#ffca9c'; ctx.fillText('差值 = 质量亏损（图示未按比例）', 42, 145);
+    return;
+  }
+
+  $('chart-title').textContent = '每核子结合能 B / A';
+  $('chart-foot').textContent = '铁附近结合最紧密；重核裂变与轻核聚变都可释放能量。';
+  const left = 27, right = w - 12, top = 12, bottom = h - 23;
+  ctx.strokeStyle = 'rgba(120,190,225,.22)';
+  ctx.beginPath(); ctx.moveTo(left, top); ctx.lineTo(left, bottom); ctx.lineTo(right, bottom); ctx.stroke();
+  ctx.fillStyle = '#6f94ae';
+  ctx.fillText('0', 12, bottom + 3); ctx.fillText('10 MeV', 2, top + 3);
+  ctx.fillText('A →', right - 30, h - 5); ctx.fillText('56', left + (right-left)*56/240 - 5, h - 7); ctx.fillText('235', right - 23, h - 7);
+  const points = [[2,1.1],[4,7.07],[12,7.68],[16,7.98],[56,8.79],[100,8.55],[150,8.25],[235,7.59],[240,7.45]];
+  const xy = ([a,e]) => [left + (right-left)*a/240, bottom - (bottom-top)*e/10];
+  const gradient = ctx.createLinearGradient(left, 0, right, 0);
+  gradient.addColorStop(0, '#6de1ff'); gradient.addColorStop(.55, '#a3ffc8'); gradient.addColorStop(1, '#ff9a9a');
+  ctx.strokeStyle = gradient; ctx.lineWidth = 2; ctx.beginPath();
+  points.forEach((point, i) => { const [x,y] = xy(point); i ? ctx.lineTo(x,y) : ctx.moveTo(x,y); });
+  ctx.stroke();
+  const marker = xy([state.nucleus === 'C12' ? 12 : 235, NUCLEI[state.nucleus].bindingPerNucleon]);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(marker[0], marker[1], 3.5, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#d7f4ff'; ctx.fillText(NUCLEI[state.nucleus].symbol, Math.min(marker[0] + 7, right - 30), marker[1] - 7);
+}
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const rawDelta = Math.min(clock.getDelta(), .05);
+  const delta = state.paused ? 0 : rawDelta * state.speed;
+  time += delta;
+  updateNucleons();
+  updateEvents();
+  nucleusGroup.rotation.y = time * .075;
+  nucleusGroup.rotation.x = Math.sin(time * .09) * .08;
+  stars.rotation.y = time * .002;
+  controls.update(rawDelta);
+  renderer.render(scene, camera);
+}
+
+document.addEventListener('fullscreenchange', () => setOn('fullscreen', Boolean(document.fullscreenElement)));
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if ($('chart').classList.contains('show')) drawChart();
+});
+document.addEventListener('visibilitychange', () => { clock.getDelta(); });
+
+buildNucleus('C12');
+applyNucleonTransparency();
+upQuarkMesh.visible = downQuarkMesh.visible = quarkLines.visible = false;
+clusterGroup.visible = false;
+spinGroup.visible = false;
+levelsGroup.visible = false;
+setControlLabel('pause', state.paused ? '播放' : '暂停');
+setOn('pause', state.paused);
+drawChart();
+animate();
+requestAnimationFrame(() => $('loader').classList.add('hide'));
+setTimeout(() => {
+  if (!$('loader').classList.contains('hide')) $('loader').textContent = 'Three.js 加载较慢，请检查网络连接…';
+}, 12000);
+</script>
+</body>
+</html>

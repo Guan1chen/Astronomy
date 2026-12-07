@@ -1,0 +1,1959 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>分子 3D · 咖啡因 C₈H₁₀N₄O₂</title>
+<link rel="icon" href="data:," />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; color: #d8ecff; }
+  canvas { display: block; }
+
+  :root { --cyan: #5fd8ff; --soft: #9fc4dd; }
+
+  .vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(ellipse at center,
+      rgba(0,0,0,0) 44%,
+      rgba(2,8,20,0.46) 78%,
+      rgba(0,0,0,0.92) 100%);
+  }
+
+  .hud { position: fixed; z-index: 6; pointer-events: none; text-shadow: 0 2px 16px rgba(0,0,0,.95); }
+  .hud.tl { top: 22px; left: 28px; }
+  .hud.tr { top: 24px; right: 28px; text-align: right; }
+  .hud h1 { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #eefaff; }
+  .hud .sub { margin-top: 6px; font-size: 12.5px; letter-spacing: .7px; opacity: .80; color: #a8cfe8; }
+  .hud .hint { font-size: 11px; letter-spacing: .45px; opacity: .58; line-height: 1.72; color: #8fb4cc; }
+
+  .legend { margin-top: 10px; display: flex; gap: 14px; font-size: 11px; letter-spacing: .1em; color: #9fc4dd; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; box-shadow: 0 0 10px currentColor; }
+
+  .readout {
+    position: fixed; top: 24px; left: 50%; z-index: 8;
+    transform: translate(-50%, -12px) scale(.96);
+    min-width: 340px; padding: 10px 18px 11px;
+    border: 1px solid rgba(110,205,255,.38); border-radius: 14px;
+    background: rgba(6,16,30,.78); color: #cfe9ff;
+    font-size: 11px; letter-spacing: .1em;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 0 34px rgba(70,170,255,.2);
+    opacity: 0; pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .readout.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .readout .ro-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .readout .ro-name { font-size: 13px; font-weight: 600; color: #eaf7ff; letter-spacing: .05em; }
+  .readout .ro-val { font-size: 12px; color: #9fe4ff; letter-spacing: .04em; }
+  .readout .ro-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #7fe0ff;
+    box-shadow: 0 0 12px #5fd8ff; display: inline-block; margin-right: 8px;
+    animation: roPulse .95s ease-in-out infinite alternate;
+  }
+  @keyframes roPulse { from { opacity: .35; transform: scale(.8); } to { opacity: 1; transform: scale(1.3); } }
+  .readout .ro-sub { margin-top: 7px; font-size: 10.5px; letter-spacing: .06em; color: #86aecb; }
+  .readout .ro-track { margin-top: 8px; height: 2px; border-radius: 2px; background: rgba(120,190,255,.16); overflow: hidden; }
+  .readout .ro-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #3d8cff, #9fe4ff); transition: width .45s ease; }
+
+  /* 左下角控制台：27 个操作键，9 列 x 3 行 */
+  .controls {
+    position: fixed; left: 22px; bottom: 20px; z-index: 30;
+    display: grid; grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 6px; width: min(690px, calc(100vw - 410px));
+  }
+  button.ctl {
+    appearance: none; padding: 7px 2px 6px; border-radius: 9px;
+    border: 1px solid rgba(90,170,230,.22);
+    background: rgba(6,16,32,.74);
+    color: #cfe2f5; font-size: 10px; letter-spacing: .02em;
+    cursor: pointer; backdrop-filter: blur(10px);
+    transition: all .22s ease; font-family: inherit;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    white-space: nowrap;
+  }
+  button.ctl:hover {
+    border-color: rgba(120,215,255,.62);
+    background: rgba(14,46,78,.92);
+    box-shadow: 0 0 20px rgba(70,160,230,.24);
+  }
+  button.ctl.on {
+    border-color: rgba(150,230,255,.72);
+    background: rgba(24,76,118,.55);
+    color: #f0faff;
+  }
+  button.ctl kbd {
+    padding: 0 5px; border-radius: 4px;
+    border: 1px solid rgba(130,205,245,.24);
+    background: rgba(170,225,255,.06);
+    font-size: 8.5px; letter-spacing: 0; color: #8fb8d8;
+    font-family: inherit; line-height: 1.3;
+  }
+  button.ctl.on kbd { color: #c8ecff; border-color: rgba(150,225,255,.42); }
+
+  /* 右下角档案面板 */
+  .panel {
+    position: fixed; right: 22px; bottom: 20px; z-index: 30;
+    width: 356px; max-width: calc(100vw - 52px);
+    max-height: calc(100vh - 60px); overflow-y: auto;
+    padding: 18px 22px 20px;
+    border: 1px solid rgba(100,190,255,.24); border-radius: 16px;
+    background: linear-gradient(160deg, rgba(6,20,38,.95), rgba(2,7,15,.92));
+    backdrop-filter: blur(14px);
+    box-shadow: 0 22px 60px rgba(0,0,0,.62);
+    opacity: 0; transform: translateY(18px); pointer-events: none;
+    transition: opacity .4s ease, transform .45s cubic-bezier(.2,.8,.2,1);
+  }
+  .panel.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  .panel .eyebrow { font-size: 10px; letter-spacing: .24em; color: #6fb0d8; text-transform: uppercase; }
+  .panel h2 { margin-top: 8px; font-size: 20px; font-weight: 600; letter-spacing: .05em; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 12px currentColor; flex: none; }
+  .panel p { margin-top: 11px; font-size: 12.5px; line-height: 1.78; color: #d2e6f5; }
+  .panel .close {
+    position: absolute; top: 10px; right: 12px; cursor: pointer;
+    width: 22px; height: 22px; line-height: 22px; text-align: center;
+    color: #6fb0d8; font-size: 16px; border-radius: 50%; transition: all .2s ease;
+  }
+  .panel .close:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .facts {
+    margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px;
+    padding-top: 12px; border-top: 1px solid rgba(100,190,255,.16);
+  }
+  .facts .fk { font-size: 10px; letter-spacing: .1em; color: #6fb0d8; }
+  .facts .fv { display: block; margin-top: 4px; font-size: 12px; font-weight: 500; color: #eef6ff; }
+
+  /* 右上光谱浮层 */
+  .chart {
+    position: fixed; right: 22px; top: 168px; z-index: 26;
+    width: 306px; padding: 12px 14px 10px;
+    border: 1px solid rgba(100,195,255,.24); border-radius: 14px;
+    background: rgba(5,16,30,.86);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 18px 46px rgba(0,0,0,.5);
+    opacity: 0; transform: translateX(14px); pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .chart.show { opacity: 1; transform: translateX(0); }
+  .chart .ct { font-size: 10px; letter-spacing: .2em; color: #6fb0d8; text-transform: uppercase; }
+  .chart canvas { display: block; width: 100%; height: 150px; margin-top: 6px; }
+  .chart .cf { margin-top: 4px; font-size: 10px; letter-spacing: .04em; color: #8fb4cc; line-height: 1.6; }
+
+  .loader {
+    position: fixed; inset: 0; z-index: 20; display: flex;
+    align-items: center; justify-content: center;
+    background: #000; color: #8fc0e8; font-size: 15px; letter-spacing: 4px;
+    transition: opacity .8s ease;
+  }
+  .loader.hide { opacity: 0; pointer-events: none; }
+
+  @media (max-width: 1320px) {
+    .hud.tr { display: none; }
+    .hud.tl { max-width: calc(50vw - 200px); }
+    .hud.tl .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  @media (max-width: 900px) {
+    .hud.tl { max-width: calc(100vw - 44px); }
+    .hud.tl .sub { white-space: normal; }
+    .controls { width: calc(100vw - 44px); grid-template-columns: repeat(5, minmax(0,1fr)); bottom: 12px; left: 12px; }
+    .panel { left: 12px; right: 12px; bottom: 12px; width: auto; }
+    .chart { display: none; }
+    .readout { top: 86px; min-width: 250px; }
+    .hud.tl h1 { font-size: 18px; }
+    .hud.tl .sub:nth-of-type(2) { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="vignette"></div>
+
+<div class="hud tl">
+  <h1>分子 · 咖啡因的三维结构</h1>
+  <div class="sub">CAFFEINE · C₈H₁₀N₄O₂ · 24 个原子 · 25 根化学键 · 平面稠环 + 三个甲基</div>
+  <div class="sub" style="opacity:.45">※ 球棍模型按共价半径示意，振动与轨道为概念化可视化</div>
+  <div class="legend">
+    <span style="color:#94aec4"><i></i>碳 C</span>
+    <span style="color:#6aa8ff"><i></i>氮 N</span>
+    <span style="color:#ff7088"><i></i>氧 O</span>
+    <span style="color:#e6f5ff"><i></i>氢 H</span>
+  </div>
+</div>
+
+<div class="hud tr">
+  <div class="hint">拖拽旋转 · 滚轮缩放 · 点击原子查看档案</div>
+  <div class="hint" style="opacity:.45">␣ 暂停 · S 速度 · V 视角 · R 重置 · L 标签 · I 档案 · B 星空 · Z 镜头 · U 自转</div>
+  <div class="hint" style="opacity:.45">A 原子 · D 化学键 · M 模型 · E 电子云 · P 静电势 · G 偶极矩 · Q 键参数 · Y 芳香环 · X π 共轭</div>
+  <div class="hint" style="opacity:.45">T 伸缩 · C 弯曲 · H 氢键 · K 水合 · N 晶格 · O 分子轨道 · J 光谱 · F 热运动 · W 升华</div>
+</div>
+
+<div class="readout show" id="readout">
+  <div class="ro-row">
+    <span class="ro-name"><span class="ro-dot"></span><span id="ro-name">咖啡因 · C₈H₁₀N₄O₂</span></span>
+    <span class="ro-val" id="ro-val">M = 194.19 g/mol</span>
+  </div>
+  <div class="ro-sub" id="ro-sub">黄嘌呤生物碱 · 1,3,7-三甲基黄嘌呤 · 平面稠环结构</div>
+  <div class="ro-track"><div class="ro-fill" id="ro-fill"></div></div>
+</div>
+
+<div class="controls" id="controls">
+  <button class="ctl" id="btn-pause">暂停<kbd>␣</kbd></button>
+  <button class="ctl" id="btn-speed">速度 ×1<kbd>S</kbd></button>
+  <button class="ctl" id="btn-view">视角<kbd>V</kbd></button>
+  <button class="ctl" id="btn-reset">重置<kbd>R</kbd></button>
+  <button class="ctl on" id="btn-labels">标签<kbd>L</kbd></button>
+  <button class="ctl" id="btn-info">档案<kbd>I</kbd></button>
+  <button class="ctl on" id="btn-bg">星空<kbd>B</kbd></button>
+  <button class="ctl" id="btn-zoom">镜头<kbd>Z</kbd></button>
+  <button class="ctl on" id="btn-spin">自转<kbd>U</kbd></button>
+
+  <button class="ctl on" id="btn-atoms">原子<kbd>A</kbd></button>
+  <button class="ctl on" id="btn-bonds">化学键<kbd>D</kbd></button>
+  <button class="ctl" id="btn-model">球棍<kbd>M</kbd></button>
+  <button class="ctl" id="btn-cloud">电子云<kbd>E</kbd></button>
+  <button class="ctl" id="btn-esp">静电势<kbd>P</kbd></button>
+  <button class="ctl" id="btn-dipole">偶极矩<kbd>G</kbd></button>
+  <button class="ctl" id="btn-params">键参数<kbd>Q</kbd></button>
+  <button class="ctl" id="btn-aromatic">芳香环<kbd>Y</kbd></button>
+  <button class="ctl" id="btn-pi">π 共轭<kbd>X</kbd></button>
+
+  <button class="ctl" id="btn-stretch">伸缩振动<kbd>T</kbd></button>
+  <button class="ctl" id="btn-bend">弯曲振动<kbd>C</kbd></button>
+  <button class="ctl" id="btn-hbond">氢键<kbd>H</kbd></button>
+  <button class="ctl" id="btn-hydrate">水合<kbd>K</kbd></button>
+  <button class="ctl" id="btn-lattice">晶格<kbd>N</kbd></button>
+  <button class="ctl" id="btn-mo">分子轨道<kbd>O</kbd></button>
+  <button class="ctl" id="btn-spectrum">光谱<kbd>J</kbd></button>
+  <button class="ctl" id="btn-thermal">热运动<kbd>F</kbd></button>
+  <button class="ctl" id="btn-sublime">升华<kbd>W</kbd></button>
+</div>
+
+<aside class="chart" id="chart">
+  <div class="ct" id="chart-title">FTIR · 透过率</div>
+  <canvas id="chart-canvas"></canvas>
+  <div class="cf">1708 / 1655 cm⁻¹ C=O 伸缩 · 1450 cm⁻¹ CH₃ 弯曲 · 743 cm⁻¹ 环振动</div>
+</aside>
+
+<aside class="panel" id="panel">
+  <span class="close" id="panel-close">×</span>
+  <div class="eyebrow" id="p-unit">原子档案</div>
+  <h2><span class="dot" id="p-dot"></span><span id="p-name"></span></h2>
+  <p id="p-desc"></p>
+  <div class="facts" id="p-facts"></div>
+</aside>
+
+<div class="loader" id="loader">正在组装咖啡因分子…</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* =========================================================
+   分子 3D — 咖啡因（C₈H₁₀N₄O₂）
+   - 24 个原子 / 25 根化学键，按共价半径搭建球棍模型
+   - 27 个操作键：全局 / 结构与电子 / 振动与现象
+   ========================================================= */
+
+const TAU = Math.PI * 2;
+const UP = new THREE.Vector3(0, 1, 0);
+const ORIGIN = new THREE.Vector3(0, 0, 0);
+
+/* ---------- 场景 ---------- */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02040a);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 2000);
+camera.position.set(0, 3.4, 16.5);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.rotateSpeed = 0.7;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.55;
+controls.minDistance = 5;
+controls.maxDistance = 70;
+controls.target.set(0, 0, 0);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  sizeChart();
+});
+
+scene.add(new THREE.AmbientLight(0x2a3a52, 1.35));
+const keyLight = new THREE.PointLight(0xcfeaff, 46, 160, 1.4);
+keyLight.position.set(5, 7, 9);
+scene.add(keyLight);
+const rimLight = new THREE.PointLight(0x5f9dff, 26, 180, 1.5);
+rimLight.position.set(-8, -6, -10);
+scene.add(rimLight);
+const warmLight = new THREE.PointLight(0xffb0a0, 11, 100, 1.6);
+warmLight.position.set(0, -6, 7);
+scene.add(warmLight);
+
+/* ---------- 画布纹理工具 ---------- */
+function makeCanvas(size) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  return c;
+}
+function glowTexture() {
+  const c = makeCanvas(256);
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0.00, 'rgba(255,255,255,1)');
+  g.addColorStop(0.16, 'rgba(255,255,255,0.92)');
+  g.addColorStop(0.38, 'rgba(255,255,255,0.34)');
+  g.addColorStop(0.70, 'rgba(255,255,255,0.08)');
+  g.addColorStop(1.00, 'rgba(255,255,255,0)');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const GLOW_TEX = glowTexture();
+
+function glowSprite(scale, colorHex, opacity = 1) {
+  const m = new THREE.SpriteMaterial({
+    map: GLOW_TEX, color: colorHex, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true
+  });
+  const s = new THREE.Sprite(m);
+  s.scale.set(scale, scale, 1);
+  return s;
+}
+
+function ringSprite(colorHex, scale) {
+  const c = makeCanvas(256);
+  const x = c.getContext('2d');
+  x.strokeStyle = 'rgba(255,255,255,0.95)';
+  x.lineWidth = 10;
+  x.beginPath();
+  x.arc(128, 128, 100, 0, TAU);
+  x.stroke();
+  x.strokeStyle = 'rgba(255,255,255,0.35)';
+  x.lineWidth = 22;
+  x.beginPath();
+  x.arc(128, 128, 100, 0, TAU);
+  x.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.SpriteMaterial({
+    map: tex, color: colorHex, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false
+  });
+  const s = new THREE.Sprite(m);
+  s.scale.set(scale, scale, 1);
+  return s;
+}
+
+/* ---------- 文字标签 ---------- */
+const LABEL_FONT = 'bold 32px "Microsoft YaHei","PingFang SC","Segoe UI",sans-serif';
+const allLabels = [];
+function makeLabel(text, color, need) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthTest: false, depthWrite: false
+  }));
+  sprite.renderOrder = 900;
+  let current = color;
+
+  function draw(txt) {
+    ctx.font = LABEL_FONT;
+    const pad = 20, h = 56;
+    const w = Math.ceil(ctx.measureText(txt).width) + pad * 2;
+    canvas.width = w; canvas.height = h;
+    ctx.font = LABEL_FONT;
+    ctx.textBaseline = 'middle';
+    const r = 11;
+    ctx.fillStyle = 'rgba(4,12,24,0.68)';
+    ctx.beginPath();
+    ctx.moveTo(r, 0); ctx.lineTo(w - r, 0);
+    ctx.quadraticCurveTo(w, 0, w, r); ctx.lineTo(w, h - r);
+    ctx.quadraticCurveTo(w, h, w - r, h); ctx.lineTo(r, h);
+    ctx.quadraticCurveTo(0, h, 0, h - r); ctx.lineTo(0, r);
+    ctx.quadraticCurveTo(0, 0, r, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = current; ctx.globalAlpha = 0.5; ctx.lineWidth = 1; ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = current;
+    ctx.fillText(txt, pad, h / 2);
+    tex.needsUpdate = true;
+    sprite.userData.aspect = w / h;
+  }
+
+  draw(text);
+  sprite.userData.setText = (txt, col) => {
+    if (col) current = col;
+    draw(txt);
+  };
+  sprite.userData.need = need || null;
+  allLabels.push(sprite);
+  return sprite;
+}
+
+/* ---------- 元素数据 ---------- */
+const ELEM = {
+  C: { zh: '碳', en: 'Carbon', z: 6, mass: '12.011', eneg: 2.55, color: 0x94aec4, css: '#a9c2d6', vdw: 1.70, ball: 0.46, charge: 0.10, hyb: 'sp² / sp³' },
+  N: { zh: '氮', en: 'Nitrogen', z: 7, mass: '14.007', eneg: 3.04, color: 0x6aa8ff, css: '#8cbcff', vdw: 1.55, ball: 0.46, charge: -0.32, hyb: 'sp²' },
+  O: { zh: '氧', en: 'Oxygen', z: 8, mass: '15.999', eneg: 3.44, color: 0xff7088, css: '#ff8fa2', vdw: 1.52, ball: 0.44, charge: -0.42, hyb: 'sp²' },
+  H: { zh: '氢', en: 'Hydrogen', z: 1, mass: '1.008', eneg: 2.20, color: 0xe6f5ff, css: '#eef9ff', vdw: 1.20, ball: 0.28, charge: 0.13, hyb: 's' }
+};
+
+/* ---------- 原子坐标（Å，示意） ---------- */
+const rawAtoms = [];
+function pushAtom(el, x, y, z, name, role) {
+  rawAtoms.push({ el, x, y, z, name, role });
+}
+
+/* 六元环 N1-C2-N3-C4-C5-C6 */
+pushAtom('C', 0, 1.40, 0, 'C5', '稠环桥碳');
+pushAtom('C', -1.2124, 0.70, 0, 'C4', '稠环桥碳');
+pushAtom('N', -1.2124, -0.70, 0, 'N3', '酰胺氮 · 已被甲基取代');
+pushAtom('C', 0, -1.40, 0, 'C2', '羰基碳');
+pushAtom('N', 1.2124, -0.70, 0, 'N1', '酰胺氮 · 已被甲基取代');
+pushAtom('C', 1.2124, 0.70, 0, 'C6', '羰基碳');
+/* 五元环 C4-N9-C8-N7-C5 */
+pushAtom('N', -2.253, 1.636, 0, 'N9', '咪唑氮 · 氢键受体');
+pushAtom('C', -1.684, 2.916, 0, 'C8', '咪唑环上的 CH');
+pushAtom('N', -0.291, 2.769, 0, 'N7', '咪唑氮 · 已被甲基取代');
+/* 取代基 */
+pushAtom('O', 0, -2.63, 0, 'O2', '羰基氧 · 氢键受体');
+pushAtom('O', 2.277, 1.315, 0, 'O6', '羰基氧 · 氢键受体');
+pushAtom('C', 2.476, -1.43, -0.22, 'CM1', 'N1-甲基碳');
+pushAtom('C', -2.476, -1.43, 0.22, 'CM3', 'N3-甲基碳');
+pushAtom('C', 0.686, 3.854, 0.18, 'CM7', 'N7-甲基碳');
+pushAtom('H', -2.224, 3.851, 0, 'H8', '咪唑环氢');
+
+const rawByName = new Map(rawAtoms.map(a => [a.name, a]));
+
+/* 甲基上的三个氢：以 C→N 为轴，按四面体角排布 */
+function addMethylHs(cName, nName, prefix) {
+  const c = rawByName.get(cName), n = rawByName.get(nName);
+  const u = new THREE.Vector3(n.x - c.x, n.y - c.y, n.z - c.z).normalize();
+  const helper = Math.abs(u.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+  const b1 = new THREE.Vector3().crossVectors(u, helper).normalize();
+  const b2 = new THREE.Vector3().crossVectors(u, b1).normalize();
+  const th = THREE.MathUtils.degToRad(70.5);
+  const names = [];
+  for (let k = 0; k < 3; k++) {
+    const phi = 0.6 + k * TAU / 3;
+    const dir = u.clone().multiplyScalar(Math.cos(th))
+      .addScaledVector(b1, Math.sin(th) * Math.cos(phi))
+      .addScaledVector(b2, Math.sin(th) * Math.sin(phi))
+      .normalize();
+    const nm = prefix + 'abc'[k];
+    pushAtom('H', c.x + dir.x * 1.09, c.y + dir.y * 1.09, c.z + dir.z * 1.09, nm, '甲基氢');
+    names.push(nm);
+  }
+  return names;
+}
+const mh1 = addMethylHs('CM1', 'N1', 'H1');
+const mh3 = addMethylHs('CM3', 'N3', 'H3');
+const mh7 = addMethylHs('CM7', 'N7', 'H7');
+
+/* 居中 */
+const center = new THREE.Vector3();
+rawAtoms.forEach(a => center.add(new THREE.Vector3(a.x, a.y, a.z)));
+center.multiplyScalar(1 / rawAtoms.length);
+
+const atoms = rawAtoms.map(a => ({
+  el: a.el,
+  name: a.name,
+  role: a.role,
+  base: new THREE.Vector3(a.x, a.y, a.z).sub(center)
+}));
+
+/* ---------- 化学键 ---------- */
+const bondDefs = [];
+function B(a, b, order = 1) { bondDefs.push([a, b, order]); }
+B('N1', 'C2'); B('C2', 'N3'); B('N3', 'C4'); B('C4', 'C5', 2); B('C5', 'C6'); B('C6', 'N1');
+B('C4', 'N9'); B('N9', 'C8', 2); B('C8', 'N7'); B('N7', 'C5');
+B('C2', 'O2', 2); B('C6', 'O6', 2);
+B('N1', 'CM1'); B('N3', 'CM3'); B('N7', 'CM7');
+B('C8', 'H8');
+mh1.forEach(h => B('CM1', h));
+mh3.forEach(h => B('CM3', h));
+mh7.forEach(h => B('CM7', h));
+
+/* ---------- 星场 ---------- */
+function starfield() {
+  const n = 3800;
+  const pos = new Float32Array(n * 3);
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const u = Math.random(), v = Math.random();
+    const theta = TAU * u, phi = Math.acos(2 * v - 1);
+    const r = 240 + Math.random() * 760;
+    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    pos[i * 3 + 2] = r * Math.cos(phi);
+    const b = 0.45 + Math.random() * 0.55;
+    const tint = Math.random();
+    col[i * 3] = b * (tint > 0.75 ? 1.0 : 0.85);
+    col[i * 3 + 1] = b * (tint > 0.4 ? 0.95 : 0.9);
+    col[i * 3 + 2] = b * (tint < 0.3 ? 0.9 : 1.0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({
+    size: 1.5, vertexColors: true, transparent: true,
+    opacity: 0.9, sizeAttenuation: true, depthWrite: false
+  }));
+}
+const stars = starfield();
+scene.add(stars);
+
+/* 分子背后的柔光 */
+const coreGlow = glowSprite(20, 0x5fc8ff, 0.13);
+scene.add(coreGlow);
+const coreGlow2 = glowSprite(38, 0x2f6dff, 0.07);
+scene.add(coreGlow2);
+
+/* ---------- 构建分子 ---------- */
+const molGroup = new THREE.Group();
+scene.add(molGroup);
+
+const SPHERE_GEO = new THREE.SphereGeometry(1, 36, 26);
+const CYL_GEO = new THREE.CylinderGeometry(1, 1, 1, 14, 1);
+
+const atomObjs = new Map();
+const clickable = [];
+
+atoms.forEach((a, i) => {
+  const def = ELEM[a.el];
+  const g = new THREE.Group();
+  g.position.copy(a.base);
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: def.color,
+    emissive: def.color,
+    emissiveIntensity: 0.30,
+    metalness: 0.30,
+    roughness: 0.32
+  });
+  const mesh = new THREE.Mesh(SPHERE_GEO, mat);
+  mesh.scale.setScalar(def.ball);
+  mesh.userData.atomName = a.name;
+  mesh.userData.atomIndex = i;
+  g.add(mesh);
+  clickable.push(mesh);
+
+  const glow = glowSprite(def.ball * 5.4, def.color, 0.46);
+  g.add(glow);
+
+  const label = makeLabel(a.name, def.css, () => a.el !== 'H');
+  label.position.set(0, def.ball + 0.46, 0);
+  g.add(label);
+
+  molGroup.add(g);
+  atomObjs.set(a.name, { data: a, group: g, mesh, mat, glow, label, def });
+});
+
+/* 键 */
+const bondMat = new THREE.MeshStandardMaterial({
+  color: 0xb8d4e8, emissive: 0x6fa8cc, emissiveIntensity: 0.26,
+  metalness: 0.25, roughness: 0.40
+});
+const bondMat2 = new THREE.MeshStandardMaterial({
+  color: 0xd6ecff, emissive: 0x8fc8e8, emissiveIntensity: 0.30,
+  metalness: 0.25, roughness: 0.38
+});
+const bondGroup = new THREE.Group();
+molGroup.add(bondGroup);
+
+function orientCyl(mesh, pa, pb, offset) {
+  const dir = new THREE.Vector3().subVectors(pb, pa);
+  const len = dir.length();
+  if (len < 1e-5) return;
+  dir.normalize();
+  mesh.position.copy(pa).add(pb).multiplyScalar(0.5);
+  if (offset) {
+    const perp = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 0, 1));
+    if (perp.lengthSq() < 1e-4) perp.set(1, 0, 0);
+    perp.normalize();
+    mesh.position.addScaledVector(perp, offset);
+  }
+  mesh.quaternion.setFromUnitVectors(UP, dir);
+  mesh.scale.set(offset ? 0.055 : 0.088, len, offset ? 0.055 : 0.088);
+}
+
+const bonds = bondDefs.map(([an, bn, order]) => {
+  const A0 = atomObjs.get(an), B0 = atomObjs.get(bn);
+  if (!A0 || !B0) return null;
+  const meshes = [];
+  if (order === 2) {
+    for (const s of [-1, 1]) {
+      const m = new THREE.Mesh(CYL_GEO, bondMat2);
+      m.userData.offset = s * 0.115;
+      bondGroup.add(m);
+      meshes.push(m);
+    }
+  } else {
+    const m = new THREE.Mesh(CYL_GEO, bondMat);
+    m.userData.offset = 0;
+    bondGroup.add(m);
+    meshes.push(m);
+  }
+  return { a: an, b: bn, order, meshes };
+}).filter(Boolean);
+
+function updateBonds() {
+  for (const bd of bonds) {
+    const pa = atomObjs.get(bd.a).group.position;
+    const pb = atomObjs.get(bd.b).group.position;
+    for (const m of bd.meshes) orientCyl(m, pa, pb, m.userData.offset);
+  }
+}
+updateBonds();
+
+/* 高亮环 */
+const highlight = ringSprite(0xffe6b0, 2.2);
+scene.add(highlight);
+/* ---------- 状态 ---------- */
+const state = {
+  paused: false, speed: 1, labels: true, bg: true, spin: true,
+  atoms: true, bonds: true, model: 'ball',
+  cloud: false, esp: false, dipole: false, params: false,
+  aromatic: false, pi: false, stretch: false, bend: false,
+  hbond: false, hydrate: false, lattice: false, mo: 0,
+  spectrum: false, thermal: false, sublime: false
+};
+
+let time = 0;
+let zoomStep = 0;
+let selectedName = null;
+let selectedObj = null;
+let hoveredObj = null;
+
+/* ---------- 电子云 ---------- */
+const cloudGroup = new THREE.Group();
+cloudGroup.visible = false;
+molGroup.add(cloudGroup);
+
+(function buildCloud() {
+  const pts = [];
+  const cols = [];
+  const c = new THREE.Color();
+  atoms.forEach(a => {
+    const def = ELEM[a.el];
+    const n = a.el === 'H' ? 60 : 130;
+    const sigma = def.ball * 2.1;
+    for (let i = 0; i < n; i++) {
+      const gx = (Math.random() + Math.random() + Math.random() - 1.5) * sigma;
+      const gy = (Math.random() + Math.random() + Math.random() - 1.5) * sigma;
+      const gz = (Math.random() + Math.random() + Math.random() - 1.5) * sigma;
+      pts.push(a.base.x + gx, a.base.y + gy, a.base.z + gz);
+      c.setHex(def.color);
+      const b = 0.55 + Math.random() * 0.45;
+      cols.push(c.r * b, c.g * b, c.b * b);
+    }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 0.10, vertexColors: true, transparent: true, opacity: 0.55,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+  });
+  cloudGroup.add(new THREE.Points(geo, mat));
+})();
+
+/* ---------- 偶极矩 ---------- */
+const dipoleGroup = new THREE.Group();
+dipoleGroup.visible = false;
+molGroup.add(dipoleGroup);
+
+(function buildDipole() {
+  const dip = new THREE.Vector3();
+  atoms.forEach(a => {
+    const q = ELEM[a.el].charge;
+    dip.addScaledVector(a.base, q);
+  });
+  const dir = dip.clone().normalize();
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffd86a, transparent: true, opacity: 0.9 });
+  const shaft = new THREE.Mesh(CYL_GEO, mat);
+  shaft.scale.set(0.055, 3.6, 0.055);
+  shaft.position.set(0, 1.8, 0);
+  dipoleGroup.add(shaft);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.55, 20), mat);
+  head.position.set(0, 3.87, 0);
+  dipoleGroup.add(head);
+  const label = makeLabel('μ ≈ 3.7 D', '#ffd86a', () => state.dipole);
+  label.position.set(0, 4.42, 0);
+  dipoleGroup.add(label);
+  dipoleGroup.quaternion.setFromUnitVectors(UP, dir);
+})();
+
+/* ---------- 键参数 ---------- */
+const paramGroup = new THREE.Group();
+paramGroup.visible = false;
+molGroup.add(paramGroup);
+
+(function buildParams() {
+  const defs = [
+    ['C2', 'O2', 'C=O 1.23 Å'],
+    ['C6', 'O6', 'C=O 1.23 Å'],
+    ['N1', 'C2', 'N–C 1.34 Å'],
+    ['C4', 'C5', 'C=C 1.39 Å'],
+    ['C8', 'N9', 'C=N 1.33 Å'],
+    ['N7', 'CM7', 'N–CH₃ 1.46 Å'],
+    ['CM1', 'H1a', 'C–H 1.09 Å']
+  ];
+  defs.forEach(([an, bn, txt], i) => {
+    const pa = atomObjs.get(an).data.base;
+    const pb = atomObjs.get(bn).data.base;
+    const mid = pa.clone().add(pb).multiplyScalar(0.5);
+    const out = mid.clone().normalize().multiplyScalar(0.55);
+    const lb = makeLabel(txt, '#9fe4ff', () => state.params);
+    lb.position.copy(mid).add(out);
+    paramGroup.add(lb);
+  });
+  const angle = makeLabel('∠N1–C2–N3 ≈ 116°', '#ffd28a', () => state.params);
+  angle.position.copy(atomObjs.get('C2').data.base).add(new THREE.Vector3(0.6, -0.9, 0.6));
+  paramGroup.add(angle);
+  const angle2 = makeLabel('∠C4–C5–N7 ≈ 107°', '#ffd28a', () => state.params);
+  angle2.position.copy(atomObjs.get('C5').data.base).add(new THREE.Vector3(0.4, 0.9, 0.6));
+  paramGroup.add(angle2);
+})();
+
+/* ---------- 芳香环 / 共轭 ---------- */
+const RING6 = ['N1', 'C2', 'N3', 'C4', 'C5', 'C6'];
+const RING5 = ['C4', 'C5', 'N7', 'C8', 'N9'];
+const RING_ALL = ['N1', 'C2', 'N3', 'C4', 'C5', 'C6', 'N7', 'C8', 'N9'];
+
+const ring6Center = new THREE.Vector3();
+RING6.forEach(n => ring6Center.add(atomObjs.get(n).data.base));
+ring6Center.multiplyScalar(1 / RING6.length);
+const ring5Center = new THREE.Vector3();
+RING5.forEach(n => ring5Center.add(atomObjs.get(n).data.base));
+ring5Center.multiplyScalar(1 / RING5.length);
+
+const aromaticGroup = new THREE.Group();
+aromaticGroup.visible = false;
+molGroup.add(aromaticGroup);
+
+(function buildAromatic() {
+  const defs = [
+    { c: ring6Center, r: 1.16, col: 0x5fd8ff },
+    { c: ring5Center, r: 0.84, col: 0xff7fe0 }
+  ];
+  defs.forEach(d => {
+    const torus = new THREE.Mesh(
+      new THREE.TorusGeometry(d.r, 0.035, 8, 80),
+      new THREE.MeshBasicMaterial({
+        color: d.col, transparent: true, opacity: 0.75,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    );
+    torus.position.copy(d.c);
+    aromaticGroup.add(torus);
+
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(d.r * 0.96, 64),
+      new THREE.MeshBasicMaterial({
+        color: d.col, transparent: true, opacity: 0.07, side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    );
+    disc.position.copy(d.c);
+    aromaticGroup.add(disc);
+
+    const halo = glowSprite(d.r * 4.2, d.col, 0.18);
+    halo.position.copy(d.c);
+    aromaticGroup.add(halo);
+  });
+  const lb = makeLabel('6π 芳香稠环', '#c8f0ff', () => state.aromatic);
+  lb.position.copy(ring5Center).add(new THREE.Vector3(-0.4, 1.15, 0.4));
+  aromaticGroup.add(lb);
+})();
+
+const piGroup = new THREE.Group();
+piGroup.visible = false;
+molGroup.add(piGroup);
+const piLobes = [];
+
+(function buildPi() {
+  RING_ALL.forEach((n, i) => {
+    const a = atomObjs.get(n).data.base;
+    const col = i % 2 === 0 ? 0x5fd8ff : 0xff6fd8;
+    for (const s of [-1, 1]) {
+      const m = new THREE.Mesh(SPHERE_GEO, new THREE.MeshBasicMaterial({
+        color: col, transparent: true, opacity: 0.30,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      m.position.copy(a).add(new THREE.Vector3(0, 0, s * 0.86));
+      m.scale.set(0.30, 0.30, 0.56);
+      piGroup.add(m);
+      piLobes.push({ mesh: m, phase: i * 0.7 + (s > 0 ? 0 : Math.PI) });
+    }
+  });
+})();
+
+/* ---------- 水分子 ---------- */
+const waterOLoc = [];
+function addWater(parent, oPos, toward, scale, dashed) {
+  const g = new THREE.Group();
+  g.position.copy(oPos);
+
+  const oMat = new THREE.MeshStandardMaterial({
+    color: 0xff7088, emissive: 0xff7088, emissiveIntensity: 0.35,
+    metalness: 0.2, roughness: 0.4
+  });
+  const hMat = new THREE.MeshStandardMaterial({
+    color: 0xe6f5ff, emissive: 0xcfeaff, emissiveIntensity: 0.30,
+    metalness: 0.2, roughness: 0.4
+  });
+  const o = new THREE.Mesh(SPHERE_GEO, oMat);
+  o.scale.setScalar(0.30 * scale);
+  g.add(o);
+
+  const d = toward.clone().sub(oPos).normalize();
+  let perp = new THREE.Vector3().crossVectors(d, new THREE.Vector3(0, 0, 1));
+  if (perp.lengthSq() < 1e-4) perp.set(1, 0, 0);
+  perp.normalize();
+  const dirs = [
+    d.clone().multiplyScalar(0.92).addScaledVector(perp, 0.36).normalize(),
+    d.clone().multiplyScalar(0.92).addScaledVector(perp, -0.36).normalize()
+  ];
+  const hs = dirs.map(dd => {
+    const hp = dd.clone().multiplyScalar(0.99 * scale);
+    const h = new THREE.Mesh(SPHERE_GEO, hMat);
+    h.position.copy(hp);
+    h.scale.setScalar(0.17 * scale);
+    g.add(h);
+    localBond(g, new THREE.Vector3(), hp, 0.045 * scale, hMat);
+    return hp;
+  });
+  parent.add(g);
+
+  if (dashed) {
+    const from = oPos.clone().add(hs[0]);
+    dashLine(parent, from, toward, 0x7fe0ff);
+  }
+  waterOLoc.push({ group: g, scale, base: oPos.clone(), phase: Math.random() * TAU });
+  return g;
+}
+
+function localBond(parent, pa, pb, r, mat) {
+  const dir = new THREE.Vector3().subVectors(pb, pa);
+  const len = dir.length();
+  if (len < 1e-5) return;
+  dir.normalize();
+  const m = new THREE.Mesh(CYL_GEO, mat);
+  m.position.copy(pa).add(pb).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(UP, dir);
+  m.scale.set(r, len, r);
+  parent.add(m);
+  return m;
+}
+
+function dashLine(parent, a, b, colorHex) {
+  const geo = new THREE.BufferGeometry().setFromPoints([a, b]);
+  const mat = new THREE.LineDashedMaterial({
+    color: colorHex, transparent: true, opacity: 0.7,
+    dashSize: 0.17, gapSize: 0.13
+  });
+  const line = new THREE.Line(geo, mat);
+  line.computeLineDistances();
+  parent.add(line);
+  return line;
+}
+
+/* ---------- 氢键 ---------- */
+const hbondGroup = new THREE.Group();
+hbondGroup.visible = false;
+molGroup.add(hbondGroup);
+
+(function buildHbonds() {
+  const O2 = atomObjs.get('O2').data.base;
+  const O6 = atomObjs.get('O6').data.base;
+  const N9 = atomObjs.get('N9').data.base;
+  addWater(hbondGroup, O2.clone().add(new THREE.Vector3(1.2, -3.2, 1.4)), O2, 1.0, true);
+  addWater(hbondGroup, O2.clone().add(new THREE.Vector3(-1.8, -3.0, -1.2)), O2, 0.95, true);
+  addWater(hbondGroup, O6.clone().add(new THREE.Vector3(2.6, 1.6, 1.0)), O6, 1.0, true);
+  addWater(hbondGroup, O6.clone().add(new THREE.Vector3(2.2, 0.2, -1.8)), O6, 0.9, true);
+  addWater(hbondGroup, N9.clone().add(new THREE.Vector3(-2.2, 1.5, -1.0)), N9, 0.95, true);
+  addWater(hbondGroup, N9.clone().add(new THREE.Vector3(-1.4, 2.6, 1.5)), N9, 0.9, true);
+  const lb = makeLabel('氢键 ≈ 1.9 Å', '#8fe8ff', () => state.hbond);
+  lb.position.copy(O2).add(new THREE.Vector3(2.2, -2.0, 1.8));
+  hbondGroup.add(lb);
+})();
+
+/* ---------- 水合层 ---------- */
+const hydrateGroup = new THREE.Group();
+hydrateGroup.visible = false;
+molGroup.add(hydrateGroup);
+
+(function buildHydrate() {
+  const shell = new THREE.Mesh(
+    new THREE.SphereGeometry(7.4, 26, 18),
+    new THREE.MeshBasicMaterial({
+      color: 0x4fa8ff, wireframe: true, transparent: true,
+      opacity: 0.055, depthWrite: false
+    })
+  );
+  hydrateGroup.add(shell);
+  for (let i = 0; i < 16; i++) {
+    const u = Math.random(), v = Math.random();
+    const th = TAU * u, ph = Math.acos(2 * v - 1);
+    const r = 6.6 + Math.random() * 2.0;
+    const pos = new THREE.Vector3(
+      r * Math.sin(ph) * Math.cos(th),
+      r * Math.cos(ph) * 0.85,
+      r * Math.sin(ph) * Math.sin(th)
+    );
+    const toward = new THREE.Vector3(
+      (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4
+    );
+    addWater(hydrateGroup, pos, toward, 0.85, false);
+  }
+})();
+
+/* ---------- 简化分子克隆（晶格 / 升华共用） ---------- */
+function makeSimpleMolecule(opacity) {
+  const g = new THREE.Group();
+  const mats = [];
+  atoms.forEach(a => {
+    const def = ELEM[a.el];
+    const mat = new THREE.MeshStandardMaterial({
+      color: def.color, emissive: def.color, emissiveIntensity: 0.22,
+      metalness: 0.2, roughness: 0.5,
+      transparent: true, opacity
+    });
+    mats.push(mat);
+    const m = new THREE.Mesh(SPHERE_GEO, mat);
+    m.position.copy(a.base);
+    m.scale.setScalar(def.ball);
+    g.add(m);
+  });
+  bondDefs.forEach(([an, bn, order]) => {
+    const pa = atomObjs.get(an).data.base;
+    const pb = atomObjs.get(bn).data.base;
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xb8d4e8, emissive: 0x6fa8cc, emissiveIntensity: 0.2,
+      transparent: true, opacity, metalness: 0.2, roughness: 0.5
+    });
+    mats.push(mat);
+    const dir = new THREE.Vector3().subVectors(pb, pa).normalize();
+    const perp = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 0, 1));
+    if (perp.lengthSq() < 1e-4) perp.set(1, 0, 0);
+    perp.normalize();
+    const offsets = order === 2 ? [-0.11, 0.11] : [0];
+    offsets.forEach(off => {
+      const m = new THREE.Mesh(CYL_GEO, mat);
+      m.position.copy(pa).add(pb).multiplyScalar(0.5).addScaledVector(perp, off);
+      m.quaternion.setFromUnitVectors(UP, dir);
+      const len = pa.distanceTo(pb);
+      m.scale.set(order === 2 ? 0.05 : 0.08, len, order === 2 ? 0.05 : 0.08);
+      g.add(m);
+    });
+  });
+  return { group: g, mats };
+}
+
+/* ---------- 晶格 ---------- */
+const latticeGroup = new THREE.Group();
+latticeGroup.visible = false;
+molGroup.add(latticeGroup);
+
+(function buildLattice() {
+  const offs = [
+    [7.4, 0, -1.2], [-7.4, 0, 1.2],
+    [0, 6.6, 1.4], [0, -6.6, -1.4],
+    [7.4, 6.6, -1.2], [-7.4, -6.6, 1.2]
+  ];
+  offs.forEach((o, i) => {
+    const { group } = makeSimpleMolecule(0.38);
+    group.position.set(o[0], o[1], o[2]);
+    group.rotation.set((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.3);
+    latticeGroup.add(group);
+  });
+})();
+
+/* ---------- 分子轨道 ---------- */
+const moGroup = new THREE.Group();
+molGroup.add(moGroup);
+const moHOMO = new THREE.Group();
+const moLUMO = new THREE.Group();
+moGroup.add(moHOMO, moLUMO);
+moHOMO.visible = false;
+moLUMO.visible = false;
+
+function buildMO(group, c1, c2, spread, size) {
+  RING_ALL.forEach((n, i) => {
+    const a = atomObjs.get(n).data.base;
+    const col = i % 2 === 0 ? c1 : c2;
+    for (const s of [-1, 1]) {
+      const m = new THREE.Mesh(SPHERE_GEO, new THREE.MeshBasicMaterial({
+        color: col, transparent: true, opacity: 0.24,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      m.position.copy(a).add(new THREE.Vector3(0, 0, s * spread));
+      m.scale.set(size, size, size * 1.7);
+      group.add(m);
+    }
+  });
+  [ring6Center, ring5Center].forEach((c, i) => {
+    for (const s of [-1, 1]) {
+      const m = new THREE.Mesh(SPHERE_GEO, new THREE.MeshBasicMaterial({
+        color: i === 0 ? c1 : c2, transparent: true, opacity: 0.20,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      m.position.copy(c).add(new THREE.Vector3(0, 0, s * (spread + 0.7)));
+      m.scale.set(size * 2.0, size * 2.0, size * 2.6);
+      group.add(m);
+    }
+  });
+}
+buildMO(moHOMO, 0x5fd8ff, 0xff6fd8, 1.0, 0.42);
+buildMO(moLUMO, 0xffd86a, 0x6aa8ff, 1.35, 0.52);
+
+/* ---------- 升华分子 ---------- */
+const sublimeGroup = new THREE.Group();
+sublimeGroup.visible = false;
+molGroup.add(sublimeGroup);
+const sublimeItems = [];
+
+(function buildSublime() {
+  for (let i = 0; i < 7; i++) {
+    const { group, mats } = makeSimpleMolecule(0.72);
+    group.scale.setScalar(0.52);
+    group.visible = false;
+    sublimeGroup.add(group);
+    sublimeItems.push({
+      group, mats,
+      phase: Math.random(),
+      speed: 0.05 + Math.random() * 0.045,
+      x: (Math.random() - 0.5) * 9,
+      z: (Math.random() - 0.5) * 9,
+      spin: (Math.random() - 0.5) * 0.8
+    });
+  }
+})();
+/* ---------- 红外光谱 ---------- */
+const chartBox = document.getElementById('chart');
+const chartCanvas = document.getElementById('chart-canvas');
+const chartCtx = chartCanvas.getContext('2d');
+let chartW = 278, chartH = 150;
+
+function sizeChart() {
+  const w = chartCanvas.clientWidth || 278;
+  const h = chartCanvas.clientHeight || 150;
+  const dpr = Math.min(devicePixelRatio, 2);
+  chartCanvas.width = Math.round(w * dpr);
+  chartCanvas.height = Math.round(h * dpr);
+  chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  chartW = w; chartH = h;
+}
+
+const PEAKS = [
+  [1708, 0.60, 26], [1655, 0.42, 22], [1550, 0.18, 18], [1480, 0.26, 20],
+  [1450, 0.34, 18], [1420, 0.28, 16], [1360, 0.30, 16], [1280, 0.22, 14],
+  [1235, 0.46, 18], [1180, 0.18, 14], [1080, 0.16, 14], [1020, 0.28, 16],
+  [960, 0.14, 12], [860, 0.12, 12], [743, 0.48, 18], [610, 0.20, 16],
+  [510, 0.16, 14], [420, 0.22, 14]
+];
+
+function transmittance(wn) {
+  let v = 0.94;
+  for (const [p, d, w] of PEAKS) v -= d * Math.exp(-((wn - p) ** 2) / (2 * w * w));
+  return Math.max(0.05, Math.min(0.98, v));
+}
+
+function drawChart(scan) {
+  const W = chartW, H = chartH;
+  const L = 30, R = 8, T = 12, B = 18;
+  const pw = W - L - R, ph = H - T - B;
+  const xOf = wn => L + (4000 - wn) / 3600 * pw;
+
+  chartCtx.clearRect(0, 0, W, H);
+
+  /* 网格 */
+  chartCtx.strokeStyle = 'rgba(110,190,255,.10)';
+  chartCtx.lineWidth = 1;
+  chartCtx.font = '8px "Microsoft YaHei",sans-serif';
+  chartCtx.fillStyle = 'rgba(140,180,210,.55)';
+  [4000, 3000, 2000, 1000, 400].forEach(wn => {
+    const x = xOf(wn);
+    chartCtx.beginPath();
+    chartCtx.moveTo(x, T);
+    chartCtx.lineTo(x, T + ph);
+    chartCtx.stroke();
+    chartCtx.fillText(String(wn), x - 8, H - 6);
+  });
+
+  /* 曲线 */
+  const N = 360;
+  chartCtx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const wn = 4000 - i / N * 3600;
+    const x = xOf(wn);
+    const y = T + (1 - transmittance(wn)) * ph;
+    if (i === 0) chartCtx.moveTo(x, y);
+    else chartCtx.lineTo(x, y);
+  }
+  chartCtx.strokeStyle = '#5fd8ff';
+  chartCtx.lineWidth = 1.4;
+  chartCtx.stroke();
+
+  /* 面积填充 */
+  chartCtx.lineTo(L + pw, T + ph);
+  chartCtx.lineTo(L, T + ph);
+  chartCtx.closePath();
+  const grad = chartCtx.createLinearGradient(0, T, 0, T + ph);
+  grad.addColorStop(0, 'rgba(95,216,255,.16)');
+  grad.addColorStop(1, 'rgba(95,216,255,.01)');
+  chartCtx.fillStyle = grad;
+  chartCtx.fill();
+
+  /* 峰标注 */
+  const marks = [[1708, 'C=O'], [1450, 'CH₃'], [1235, 'C–N'], [743, '环']];
+  chartCtx.font = '8.5px "Microsoft YaHei",sans-serif';
+  marks.forEach(([wn, txt]) => {
+    const x = xOf(wn);
+    const y = T + (1 - transmittance(wn)) * ph;
+    chartCtx.fillStyle = 'rgba(159,228,255,.85)';
+    chartCtx.fillText(txt, x - 10, Math.max(10, y - 5));
+  });
+
+  /* 扫描线 */
+  if (scan != null) {
+    const x = L + scan * pw;
+    const wn = 4000 - scan * 3600;
+    chartCtx.strokeStyle = 'rgba(255,216,106,.40)';
+    chartCtx.setLineDash([3, 4]);
+    chartCtx.beginPath();
+    chartCtx.moveTo(x, T);
+    chartCtx.lineTo(x, T + ph);
+    chartCtx.stroke();
+    chartCtx.setLineDash([]);
+    chartCtx.fillStyle = 'rgba(255,216,106,.85)';
+    chartCtx.fillText(Math.round(wn) + '', Math.min(W - 26, x + 3), T + 8);
+  }
+}
+
+/* ---------- 原子档案 ---------- */
+const ELEM_DESC = {
+  C: '碳是第 6 号元素，四价，能够形成稳定的共价骨架；在有机分子中通常以 sp² 或 sp³ 杂化出现。',
+  N: '氮是第 7 号元素，三价并带一对孤对电子，既能作为氢键受体，也能参与共轭体系。',
+  O: '氧是第 8 号元素，电负性仅次于氟，羰基氧是强氢键受体，也是分子极性的主要来源。',
+  H: '氢是第 1 号元素，只有一个电子，常以共价单键存在，并带部分正电荷。'
+};
+
+const ATOM_NOTE = {
+  C2: 'C2 是六元环上的羰基碳，与 O2 形成 1.23 Å 的 C=O 双键，是环上电子密度较低的位置。',
+  C6: 'C6 是另一个羰基碳，与 O6 形成 C=O 双键，使黄嘌呤骨架带有酰胺性质。',
+  C4: 'C4 与 C5 共用一条稠环边，是六元环与五元环的连接点。',
+  C5: 'C5 同样是稠环桥碳，与 C4 之间的 C=C 键让两个环保持共平面。',
+  C8: 'C8 是五元咪唑环上唯一带氢的碳，位于两个氮之间。',
+  N1: 'N1 是酰胺氮，被甲基取代后不再带氢，只保留孤对电子参与共轭。',
+  N3: 'N3 与 N1 类似，是黄嘌呤骨架上的另一个甲基化酰胺氮。',
+  N7: 'N7 是咪唑环上的吡咯型氮，被甲基取代，三个单键近似平面。',
+  N9: 'N9 是咪唑环上的吡啶型氮，带有孤对电子，可作为氢键受体，也是质子化位点。',
+  O2: 'O2 是 C2 的羰基氧，带明显部分负电荷，是咖啡因与水形成氢键的主要位点。',
+  O6: 'O6 是 C6 的羰基氧，同样是强氢键受体。',
+  CM1: 'CM1 是连在 N1 上的甲基碳，三个 C–H 键让它呈四面体构型。',
+  CM3: 'CM3 是连在 N3 上的甲基碳，可绕 N–C 轴自由旋转。',
+  CM7: 'CM7 是连在 N7 上的甲基碳，指向五元环外侧。',
+  H8: 'H8 连在咪唑环的 C8 上，是环上唯一的 C–H 氢。'
+};
+
+const COV_R = { C: '0.76 Å', N: '0.71 Å', O: '0.66 Å', H: '0.31 Å' };
+
+const panel = document.getElementById('panel');
+const pUnit = document.getElementById('p-unit');
+const pName = document.getElementById('p-name');
+const pDot = document.getElementById('p-dot');
+const pDesc = document.getElementById('p-desc');
+const pFacts = document.getElementById('p-facts');
+
+function fillFacts(facts) {
+  pFacts.innerHTML = '';
+  facts.forEach(f => {
+    const box = document.createElement('div');
+    const k = document.createElement('div');
+    k.className = 'fk'; k.textContent = f[0];
+    const v = document.createElement('strong');
+    v.className = 'fv'; v.textContent = f[1];
+    box.appendChild(k); box.appendChild(v);
+    pFacts.appendChild(box);
+  });
+}
+
+function showAtomPanel(name) {
+  const o = atomObjs.get(name);
+  if (!o) return;
+  const a = o.data, def = o.def;
+  pUnit.textContent = '原子档案 · ' + def.en + ' · ' + name;
+  pName.textContent = name + ' · ' + def.zh;
+  pDot.style.background = def.css;
+  pDot.style.color = def.css;
+  pDesc.textContent = ELEM_DESC[def.el] + ' 在本分子中，' + a.role + '。' + (ATOM_NOTE[name] || '');
+  fillFacts([
+    ['元素', def.zh + ' ' + def.el],
+    ['原子序数', String(def.z)],
+    ['相对原子质量', def.mass],
+    ['电负性', String(def.eneg)],
+    ['杂化 / 成键', def.hyb],
+    ['共价半径', COV_R[def.el]],
+    ['范德华半径', def.vdw + ' Å'],
+    ['分子中的角色', a.role]
+  ]);
+  panel.classList.add('show');
+}
+
+function showMoleculePanel() {
+  pUnit.textContent = '分子档案 · MOLECULE';
+  pName.textContent = '咖啡因 · C₈H₁₀N₄O₂';
+  pDot.style.background = '#9fe4ff';
+  pDot.style.color = '#9fe4ff';
+  pDesc.textContent = '咖啡因是一种黄嘌呤生物碱，化学名 1,3,7-三甲基黄嘌呤。它由六元嘧啶二酮环与五元咪唑环稠合而成，三个甲基分别连在 N1、N3 与 N7 上。分子近似平面，羰基氧与咪唑氮提供氢键受体，使它能与水和腺苷受体形成特异性相互作用。';
+  fillFacts([
+    ['分子式', 'C₈H₁₀N₄O₂'],
+    ['相对分子质量', '194.19'],
+    ['原子数', '24（C8 N4 O2 H10）'],
+    ['化学键', '25'],
+    ['熔点', '≈ 235 °C'],
+    ['偶极矩', '≈ 3.7 D'],
+    ['结构类型', '黄嘌呤稠环'],
+    ['氢键', 'O2 / O6 / N9 为受体']
+  ]);
+  panel.classList.add('show');
+}
+
+function hidePanel() {
+  panel.classList.remove('show');
+}
+
+/* ---------- 读数 ---------- */
+const roName = document.getElementById('ro-name');
+const roVal = document.getElementById('ro-val');
+const roSub = document.getElementById('ro-sub');
+const roFill = document.getElementById('ro-fill');
+let roTimer = null;
+
+function writeReadout() {
+  roName.textContent = '咖啡因 · C₈H₁₀N₄O₂';
+  roVal.textContent = 'M = 194.19 g/mol';
+
+  let sub = '1,3,7-三甲基黄嘌呤 · 平面稠环 + 三个甲基 · 24 个原子 / 25 根键';
+  let fill = '72%';
+
+  if (state.mo === 1) {
+    sub = 'HOMO · 最高占据分子轨道，电子云主要分布在稠环上下方';
+    fill = '88%';
+  } else if (state.mo === 2) {
+    sub = 'LUMO · 最低未占分子轨道，激发时电子将跃迁到这里';
+    fill = '100%';
+  } else if (state.sublime) {
+    sub = '升华 · 分子获得足够能量脱离晶格，直接进入气相';
+    fill = '96%';
+  } else if (state.lattice) {
+    sub = '晶格 · 咖啡因分子在三维晶格中周期性堆积';
+    fill = '82%';
+  } else if (state.hydrate) {
+    sub = '水合层 · 水分子通过氢键在咖啡因周围形成溶剂壳';
+    fill = '78%';
+  } else if (state.hbond) {
+    sub = '氢键 · 水分子向 O2 / O6 / N9 提供氢键，距离约 1.9 Å';
+    fill = '64%';
+  } else if (state.stretch) {
+    sub = '伸缩振动 · C=O 与 N–CH₃ 沿键轴来回伸缩';
+    fill = '58%';
+  } else if (state.bend) {
+    sub = '弯曲振动 · 稠环上下摆动，键角周期性变化';
+    fill = '52%';
+  } else if (state.esp) {
+    sub = '静电势 · 红色为负电性区域，蓝色为正电性区域';
+    fill = '90%';
+  } else if (state.thermal) {
+    sub = '热运动 · 原子在平衡位置附近做无规则热振动';
+    fill = '46%';
+  } else if (state.cloud) {
+    sub = '电子云 · 电子并非沿轨道运行，而是以概率云形式分布';
+    fill = '70%';
+  }
+
+  roSub.textContent = sub;
+  roFill.style.width = fill;
+}
+
+function flashReadout(text) {
+  clearTimeout(roTimer);
+  roSub.textContent = text;
+  roTimer = setTimeout(writeReadout, 2600);
+}
+
+/* ---------- 控件引用 ---------- */
+const $ = id => document.getElementById(id);
+const btnPause = $('btn-pause');
+const btnSpeed = $('btn-speed');
+const btnView = $('btn-view');
+const btnReset = $('btn-reset');
+const btnLabels = $('btn-labels');
+const btnInfo = $('btn-info');
+const btnBg = $('btn-bg');
+const btnZoom = $('btn-zoom');
+const btnSpin = $('btn-spin');
+const btnAtoms = $('btn-atoms');
+const btnBonds = $('btn-bonds');
+const btnModel = $('btn-model');
+const btnCloud = $('btn-cloud');
+const btnESP = $('btn-esp');
+const btnDipole = $('btn-dipole');
+const btnParams = $('btn-params');
+const btnAromatic = $('btn-aromatic');
+const btnPi = $('btn-pi');
+const btnStretch = $('btn-stretch');
+const btnBend = $('btn-bend');
+const btnHbond = $('btn-hbond');
+const btnHydrate = $('btn-hydrate');
+const btnLattice = $('btn-lattice');
+const btnMO = $('btn-mo');
+const btnSpectrum = $('btn-spectrum');
+const btnThermal = $('btn-thermal');
+const btnSublime = $('btn-sublime');
+
+const ALL_BTNS = [
+  btnPause, btnSpeed, btnView, btnReset, btnLabels, btnInfo, btnBg, btnZoom, btnSpin,
+  btnAtoms, btnBonds, btnModel, btnCloud, btnESP, btnDipole, btnParams, btnAromatic, btnPi,
+  btnStretch, btnBend, btnHbond, btnHydrate, btnLattice, btnMO, btnSpectrum, btnThermal, btnSublime
+];
+
+function kbd(text) {
+  const k = document.createElement('kbd');
+  k.textContent = text;
+  return k;
+}
+function setBtn(btn, label, key) {
+  btn.textContent = label;
+  btn.appendChild(kbd(key));
+}
+
+/* ---------- 模型 / 静电势 ---------- */
+const MODEL_CYCLE = ['ball', 'space', 'stick', 'wire'];
+const MODEL_LABEL = { ball: '球棍', space: '填充', stick: '棍状', wire: '线框' };
+
+function applyModel() {
+  const wire = state.model === 'wire';
+  atoms.forEach(a => {
+    const o = atomObjs.get(a.name), def = o.def;
+    let r = def.ball, gs = def.ball * 5.4;
+    if (state.model === 'space') { r = def.vdw * 0.92; gs = def.vdw * 3.0; }
+    else if (state.model === 'stick') { r = def.ball * 0.60; gs = def.ball * 3.8; }
+    else if (state.model === 'wire') { r = def.ball * 0.92; gs = def.ball * 3.2; }
+    o.mesh.scale.setScalar(r);
+    o.glow.scale.setScalar(gs);
+    o.label.position.y = r + 0.46;
+    o.mat.wireframe = wire;
+    o.mat.transparent = wire;
+    o.mat.opacity = wire ? 0.62 : 1;
+    o.glow.visible = state.atoms && !wire;
+  });
+  [bondMat, bondMat2].forEach(m => {
+    m.wireframe = wire;
+    m.transparent = wire;
+    m.opacity = wire ? 0.38 : 1;
+  });
+  bondGroup.visible = state.bonds && state.model !== 'space';
+  atomObjs.forEach(o => { o.mesh.visible = state.atoms; });
+  setBtn(btnModel, MODEL_LABEL[state.model], 'M');
+}
+
+function chargeColor(q) {
+  const c = new THREE.Color();
+  if (q < -0.05) {
+    const t = THREE.MathUtils.clamp((q + 0.45) / 0.40, 0, 1);
+    c.lerpColors(new THREE.Color(0xff4d5e), new THREE.Color(0xcfd8e2), t);
+  } else {
+    const t = THREE.MathUtils.clamp(q / 0.30, 0, 1);
+    c.lerpColors(new THREE.Color(0xcfd8e2), new THREE.Color(0x5fa8ff), t);
+  }
+  return c;
+}
+
+function applyESP() {
+  atoms.forEach(a => {
+    const o = atomObjs.get(a.name);
+    if (state.esp) {
+      const col = chargeColor(ELEM[a.el].charge);
+      o.mat.color.copy(col);
+      o.mat.emissive.copy(col);
+      o.mat.emissiveIntensity = 0.40;
+      o.glow.material.color.copy(col);
+    } else {
+      const c = new THREE.Color(o.def.color);
+      o.mat.color.copy(c);
+      o.mat.emissive.copy(c);
+      o.mat.emissiveIntensity = 0.30;
+      o.glow.material.color.setHex(o.def.color);
+    }
+  });
+}
+
+/* ---------- 视角 / 镜头 ---------- */
+const VIEWS = [
+  { name: '正视', pos: [0, 3.4, 16.5] },
+  { name: '俯视', pos: [0, 18, 0.01] },
+  { name: '侧视', pos: [18, 1.5, 0] },
+  { name: '斜视', pos: [11, 8, 12] }
+];
+let viewStep = 0;
+
+function doView() {
+  const v = VIEWS[viewStep % VIEWS.length];
+  viewStep++;
+  camera.position.set(v.pos[0], v.pos[1], v.pos[2]);
+  controls.target.set(0, 0, 0);
+  controls.update();
+  flashReadout('视角 · ' + v.name + '（拖拽可自由旋转）');
+}
+
+function doZoom() {
+  const dists = [16.5, 10.5, 7.2];
+  zoomStep = (zoomStep + 1) % dists.length;
+  const d = dists[zoomStep];
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  camera.position.copy(controls.target).addScaledVector(dir, d);
+  controls.update();
+  flashReadout('镜头距离 ' + d.toFixed(1) + ' 单位 · 分子尺度约 5 Å');
+}
+
+/* ---------- 重置 ---------- */
+function resetAll() {
+  Object.assign(state, {
+    paused: false, speed: 1, labels: true, bg: true, spin: true,
+    atoms: true, bonds: true, model: 'ball',
+    cloud: false, esp: false, dipole: false, params: false,
+    aromatic: false, pi: false, stretch: false, bend: false,
+    hbond: false, hydrate: false, lattice: false, mo: 0,
+    spectrum: false, thermal: false, sublime: false
+  });
+
+  ALL_BTNS.forEach(b => b.classList.remove('on'));
+  [btnLabels, btnBg, btnSpin, btnAtoms, btnBonds].forEach(b => b.classList.add('on'));
+  setBtn(btnPause, '暂停', '␣');
+  setBtn(btnSpeed, '速度 ×1', 'S');
+  setBtn(btnModel, '球棍', 'M');
+  setBtn(btnMO, '分子轨道', 'O');
+
+  clearSelection();
+  viewStep = 0;
+  zoomStep = 0;
+  camera.position.set(0, 3.4, 16.5);
+  controls.target.set(0, 0, 0);
+  controls.autoRotate = true;
+  controls.update();
+
+  stars.visible = true;
+  cloudGroup.visible = false;
+  dipoleGroup.visible = false;
+  paramGroup.visible = false;
+  aromaticGroup.visible = false;
+  piGroup.visible = false;
+  hbondGroup.visible = false;
+  hydrateGroup.visible = false;
+  latticeGroup.visible = false;
+  sublimeGroup.visible = false;
+  moHOMO.visible = false;
+  moLUMO.visible = false;
+  chartBox.classList.remove('show');
+
+  atomObjs.forEach(o => {
+    o.mesh.visible = true;
+    o.glow.visible = true;
+  });
+  bondGroup.visible = true;
+  applyModel();
+  applyESP();
+  writeReadout();
+}
+
+/* ---------- 按钮事件 ---------- */
+btnPause.addEventListener('click', () => {
+  state.paused = !state.paused;
+  setBtn(btnPause, state.paused ? '播放' : '暂停', '␣');
+  btnPause.classList.toggle('on', state.paused);
+});
+
+btnSpeed.addEventListener('click', () => {
+  state.speed = state.speed === 1 ? 2 : state.speed === 2 ? 4 : 1;
+  setBtn(btnSpeed, '速度 ×' + state.speed, 'S');
+});
+
+btnView.addEventListener('click', doView);
+
+btnReset.addEventListener('click', resetAll);
+
+btnLabels.addEventListener('click', () => {
+  state.labels = !state.labels;
+  btnLabels.classList.toggle('on', state.labels);
+});
+
+btnInfo.addEventListener('click', () => {
+  if (panel.classList.contains('show') && !selectedName) {
+    hidePanel();
+    return;
+  }
+  clearSelection();
+  showMoleculePanel();
+});
+
+btnBg.addEventListener('click', () => {
+  state.bg = !state.bg;
+  stars.visible = state.bg;
+  btnBg.classList.toggle('on', state.bg);
+});
+
+btnZoom.addEventListener('click', doZoom);
+
+btnSpin.addEventListener('click', () => {
+  state.spin = !state.spin;
+  controls.autoRotate = state.spin;
+  btnSpin.classList.toggle('on', state.spin);
+});
+
+btnAtoms.addEventListener('click', () => {
+  state.atoms = !state.atoms;
+  atomObjs.forEach(o => {
+    o.mesh.visible = state.atoms;
+    o.glow.visible = state.atoms && state.model !== 'wire';
+  });
+  btnAtoms.classList.toggle('on', state.atoms);
+});
+
+btnBonds.addEventListener('click', () => {
+  state.bonds = !state.bonds;
+  bondGroup.visible = state.bonds && state.model !== 'space';
+  btnBonds.classList.toggle('on', state.bonds);
+});
+
+btnModel.addEventListener('click', () => {
+  const i = MODEL_CYCLE.indexOf(state.model);
+  state.model = MODEL_CYCLE[(i + 1) % MODEL_CYCLE.length];
+  applyModel();
+  flashReadout('显示模型 · ' + MODEL_LABEL[state.model] +
+    (state.model === 'space' ? '（按范德华半径显示）' : ''));
+});
+
+btnCloud.addEventListener('click', () => {
+  state.cloud = !state.cloud;
+  cloudGroup.visible = state.cloud;
+  btnCloud.classList.toggle('on', state.cloud);
+  writeReadout();
+  flashReadout(state.cloud ? '电子云 · 电子以概率密度分布，而不是固定轨道' : '电子云已隐藏');
+});
+
+btnESP.addEventListener('click', () => {
+  state.esp = !state.esp;
+  applyESP();
+  btnESP.classList.toggle('on', state.esp);
+  writeReadout();
+  flashReadout(state.esp ? '静电势 · 红＝富电子，蓝＝缺电子' : '静电势着色已关闭');
+});
+
+btnDipole.addEventListener('click', () => {
+  state.dipole = !state.dipole;
+  dipoleGroup.visible = state.dipole;
+  btnDipole.classList.toggle('on', state.dipole);
+  if (state.dipole) flashReadout('偶极矩 · 咖啡因 μ ≈ 3.7 D，是极性分子');
+});
+
+btnParams.addEventListener('click', () => {
+  state.params = !state.params;
+  paramGroup.visible = state.params;
+  btnParams.classList.toggle('on', state.params);
+  if (state.params) flashReadout('键参数 · 典型键长 1.23–1.46 Å');
+});
+
+btnAromatic.addEventListener('click', () => {
+  state.aromatic = !state.aromatic;
+  aromaticGroup.visible = state.aromatic;
+  btnAromatic.classList.toggle('on', state.aromatic);
+  if (state.aromatic) flashReadout('芳香环 · 咪唑环具有 6π 芳香性，稠环整体共轭');
+});
+
+btnPi.addEventListener('click', () => {
+  state.pi = !state.pi;
+  piGroup.visible = state.pi;
+  btnPi.classList.toggle('on', state.pi);
+  if (state.pi) flashReadout('π 共轭 · p 轨道在环平面上下重叠，电子可离域');
+});
+
+btnStretch.addEventListener('click', () => setVib('stretch'));
+btnBend.addEventListener('click', () => setVib('bend'));
+
+function setVib(which) {
+  state[which] = !state[which];
+  if (state[which]) {
+    const other = which === 'stretch' ? 'bend' : 'stretch';
+    state[other] = false;
+    (other === 'stretch' ? btnStretch : btnBend).classList.remove('on');
+  }
+  (which === 'stretch' ? btnStretch : btnBend).classList.toggle('on', state[which]);
+  writeReadout();
+  flashReadout(state[which]
+    ? (which === 'stretch' ? '伸缩振动 · 沿键轴方向来回伸缩' : '弯曲振动 · 键角周期性张合')
+    : '振动模式已停止');
+}
+
+btnHbond.addEventListener('click', () => {
+  state.hbond = !state.hbond;
+  hbondGroup.visible = state.hbond;
+  btnHbond.classList.toggle('on', state.hbond);
+  writeReadout();
+  flashReadout(state.hbond ? '氢键 · 水分子向羰基氧与咪唑氮提供氢键' : '氢键示意已隐藏');
+});
+
+btnHydrate.addEventListener('click', () => {
+  state.hydrate = !state.hydrate;
+  hydrateGroup.visible = state.hydrate;
+  btnHydrate.classList.toggle('on', state.hydrate);
+  writeReadout();
+  flashReadout(state.hydrate ? '水合 · 咖啡因周围形成动态水分子壳层' : '水合层已隐藏');
+});
+
+btnLattice.addEventListener('click', () => {
+  state.lattice = !state.lattice;
+  latticeGroup.visible = state.lattice;
+  btnLattice.classList.toggle('on', state.lattice);
+  writeReadout();
+  flashReadout(state.lattice ? '晶格 · 分子在晶体中周期性排列' : '晶格示意已隐藏');
+});
+
+btnMO.addEventListener('click', () => {
+  state.mo = (state.mo + 1) % 3;
+  moHOMO.visible = state.mo === 1;
+  moLUMO.visible = state.mo === 2;
+  btnMO.classList.toggle('on', state.mo > 0);
+  setBtn(btnMO, state.mo === 0 ? '分子轨道' : state.mo === 1 ? 'HOMO' : 'LUMO', 'O');
+  writeReadout();
+  flashReadout(state.mo === 0 ? '分子轨道已隐藏'
+    : state.mo === 1 ? 'HOMO · 最高占据分子轨道'
+    : 'LUMO · 最低未占分子轨道');
+});
+
+btnSpectrum.addEventListener('click', () => {
+  state.spectrum = !state.spectrum;
+  chartBox.classList.toggle('show', state.spectrum);
+  btnSpectrum.classList.toggle('on', state.spectrum);
+  if (state.spectrum) {
+    sizeChart();
+    drawChart(0.1);
+    flashReadout('红外光谱 · 特征吸收峰对应不同化学键振动');
+  } else {
+    flashReadout('光谱已隐藏');
+  }
+});
+
+btnThermal.addEventListener('click', () => {
+  state.thermal = !state.thermal;
+  btnThermal.classList.toggle('on', state.thermal);
+  writeReadout();
+  flashReadout(state.thermal ? '热运动 · 原子在平衡位置附近无规则振动' : '热运动已关闭');
+});
+
+btnSublime.addEventListener('click', () => {
+  state.sublime = !state.sublime;
+  sublimeGroup.visible = state.sublime;
+  btnSublime.classList.toggle('on', state.sublime);
+  if (state.sublime) {
+    sublimeItems.forEach((it, i) => { it.phase = i / sublimeItems.length; });
+    flashReadout('升华 · 分子获得能量脱离晶格，直接进入气相');
+  }
+  writeReadout();
+});
+
+$('panel-close').addEventListener('click', clearSelection);
+
+/* ---------- 拾取 ---------- */
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+
+function setMouse(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+}
+function isShown(obj) {
+  let o = obj;
+  while (o) { if (!o.visible) return false; o = o.parent; }
+  return true;
+}
+function pickAtom() {
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(clickable, false);
+  const hit = hits.find(h => isShown(h.object));
+  return hit ? hit.object : null;
+}
+function selectAtom(mesh) {
+  selectedName = mesh.userData.atomName;
+  selectedObj = mesh;
+  showAtomPanel(selectedName);
+}
+function clearSelection() {
+  selectedName = null;
+  selectedObj = null;
+  hidePanel();
+  highlight.visible = false;
+}
+
+let downX = 0, downY = 0, moved = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  downX = e.clientX; downY = e.clientY; moved = 0;
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  moved += Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
+  if (moved < 4) {
+    setMouse(e);
+    hoveredObj = pickAtom();
+    renderer.domElement.style.cursor = hoveredObj ? 'pointer' : 'grab';
+  }
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (moved < 6) {
+    setMouse(e);
+    const obj = pickAtom();
+    if (obj) selectAtom(obj);
+    else clearSelection();
+  }
+});
+
+/* ---------- 键盘 ---------- */
+const KEYMAP = {
+  Space: btnPause,
+  KeyS: btnSpeed,
+  KeyV: btnView,
+  KeyR: btnReset,
+  KeyL: btnLabels,
+  KeyI: btnInfo,
+  KeyB: btnBg,
+  KeyZ: btnZoom,
+  KeyU: btnSpin,
+  KeyA: btnAtoms,
+  KeyD: btnBonds,
+  KeyM: btnModel,
+  KeyE: btnCloud,
+  KeyP: btnESP,
+  KeyG: btnDipole,
+  KeyQ: btnParams,
+  KeyY: btnAromatic,
+  KeyX: btnPi,
+  KeyT: btnStretch,
+  KeyC: btnBend,
+  KeyH: btnHbond,
+  KeyK: btnHydrate,
+  KeyN: btnLattice,
+  KeyO: btnMO,
+  KeyJ: btnSpectrum,
+  KeyF: btnThermal,
+  KeyW: btnSublime
+};
+
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Escape') { clearSelection(); return; }
+  const b = KEYMAP[e.code];
+  if (b) {
+    e.preventDefault();
+    b.click();
+  }
+});
+/* ---------- 逐帧更新 ---------- */
+const _v3 = new THREE.Vector3();
+let chartAcc = 0;
+
+function updateAtoms() {
+  atoms.forEach((a, i) => {
+    const o = atomObjs.get(a.name);
+    const p = o.group.position;
+    p.copy(a.base);
+
+    if (state.stretch) {
+      const dir = a.base.clone().normalize();
+      let amp = 0.045, phase = 0.2;
+      if (a.name === 'O2' || a.name === 'O6') { amp = 0.20; phase = 0; }
+      else if (a.el === 'H') { amp = 0.03; phase = 0.4; }
+      else if (a.name === 'CM1' || a.name === 'CM3' || a.name === 'CM7') { amp = 0.11; phase = 0.7; }
+      p.addScaledVector(dir, Math.sin(time * 3.6 + phase) * amp);
+    }
+
+    if (state.bend) {
+      const ph = a.base.x * 0.85 + a.base.y * 0.4;
+      p.z += Math.sin(time * 2.8 + ph) * 0.17;
+      p.y += Math.sin(time * 2.8 + ph + 1.2) * 0.035;
+    }
+
+    if (state.thermal) {
+      p.x += (Math.sin(time * 6.1 + i * 2.3) + Math.sin(time * 9.7 + i * 1.1) * 0.5) * 0.024;
+      p.y += (Math.cos(time * 5.3 + i * 1.7) + Math.sin(time * 8.1 + i * 0.7) * 0.5) * 0.024;
+      p.z += (Math.sin(time * 7.7 + i * 2.9) + Math.cos(time * 10.3 + i * 1.9) * 0.5) * 0.018;
+    }
+  });
+
+  updateBonds();
+}
+
+function updateLabels() {
+  allLabels.forEach(l => {
+    l.getWorldPosition(_v3);
+    const d = _v3.distanceTo(camera.position);
+    const need = l.userData.need ? l.userData.need() : true;
+    l.visible = state.labels && need && d > 3;
+    const s = THREE.MathUtils.clamp(d * 0.016, 0.24, 1.6);
+    l.scale.set(l.userData.aspect * s, s, 1);
+  });
+}
+
+function updateHighlight() {
+  const obj = selectedObj || hoveredObj;
+  if (!obj || !isShown(obj)) {
+    highlight.visible = false;
+    return;
+  }
+  obj.getWorldPosition(_v3);
+  highlight.position.copy(_v3);
+  highlight.scale.set(obj.scale.x * 3.8 + 0.35, obj.scale.x * 3.8 + 0.35, 1);
+  highlight.material.opacity = selectedObj ? 0.85 : 0.34;
+  highlight.visible = true;
+}
+
+function updateEffects(dt) {
+  stars.rotation.y += dt * 0.004;
+
+  const pulse = 0.5 + 0.5 * Math.sin(time * 0.8);
+  coreGlow.material.opacity = 0.10 + pulse * 0.06;
+  coreGlow2.material.opacity = 0.05 + pulse * 0.04;
+
+  if (state.cloud) {
+    cloudGroup.rotation.y += dt * 0.035;
+    cloudGroup.position.y = Math.sin(time * 0.7) * 0.12;
+    const m = cloudGroup.children[0].material;
+    m.opacity = 0.42 + 0.14 * (0.5 + 0.5 * Math.sin(time * 1.3));
+  }
+
+  if (state.pi) {
+    piLobes.forEach((l, i) => {
+      l.mesh.material.opacity = 0.18 + 0.14 * (0.5 + 0.5 * Math.sin(time * 2.4 + l.phase));
+      const k = 0.94 + 0.10 * Math.sin(time * 2.4 + l.phase);
+      l.mesh.scale.z = 0.56 * k;
+    });
+  }
+
+  if (state.aromatic) {
+    aromaticGroup.children.forEach((c, i) => {
+      if (c.isSprite) c.material.opacity = 0.14 + 0.06 * (0.5 + 0.5 * Math.sin(time * 1.6 + i));
+    });
+  }
+
+  if (state.hydrate) {
+    hydrateGroup.rotation.y += dt * 0.045;
+    waterOLoc.forEach((w, i) => {
+      if (w.group.parent !== hydrateGroup) return;
+      w.group.position.set(
+        w.base.x + Math.sin(time * 0.6 + w.phase) * 0.35,
+        w.base.y + Math.cos(time * 0.75 + w.phase) * 0.35,
+        w.base.z + Math.sin(time * 0.5 + w.phase * 1.7) * 0.35
+      );
+    });
+  }
+
+  if (state.lattice) {
+    latticeGroup.rotation.y += dt * 0.03;
+    latticeGroup.rotation.x = Math.sin(time * 0.2) * 0.03;
+  }
+
+  if (state.mo > 0) {
+    const mp = 0.82 + 0.18 * Math.sin(time * 1.8);
+    moGroup.children.forEach(g => {
+      if (!g.visible) return;
+      g.children.forEach(m => { if (m.material) m.material.opacity = 0.22 * mp; });
+    });
+  }
+
+  if (state.sublime) {
+    sublimeItems.forEach(it => {
+      it.phase = (it.phase + dt * it.speed) % 1;
+      const k = it.phase;
+      const env = Math.sin(Math.PI * k);
+      it.group.position.set(it.x * (1 + k * 0.35), -6 + k * 23, it.z);
+      it.group.rotation.y += dt * it.spin;
+      it.group.rotation.x += dt * it.spin * 0.4;
+      it.group.scale.setScalar(0.50 + k * 0.16);
+      it.group.visible = true;
+      it.mats.forEach(m => { m.opacity = 0.72 * env; });
+    });
+  }
+}
+
+/* ---------- 主循环 ---------- */
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const eff = state.paused ? 0 : dt * state.speed;
+  if (!state.paused) time += dt * state.speed;
+
+  updateAtoms();
+  updateEffects(eff);
+  updateLabels();
+  updateHighlight();
+
+  controls.autoRotate = state.spin && !state.paused;
+  controls.autoRotateSpeed = 0.55 * state.speed;
+  controls.update();
+
+  if (state.spectrum) {
+    chartAcc += dt;
+    if (chartAcc > 0.08) {
+      chartAcc = 0;
+      drawChart((time * 0.075) % 1);
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+/* ---------- 启动 ---------- */
+applyModel();
+applyESP();
+sizeChart();
+drawChart(0.12);
+writeReadout();
+animate();
+
+setTimeout(() => {
+  const ld = document.getElementById('loader');
+  if (ld) ld.classList.add('hide');
+}, 500);
+</script>
+</body>
+</html>

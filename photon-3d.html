@@ -1,0 +1,2385 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>光子 3D · 光的量子</title>
+<link rel="icon" href="data:," />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; color: #d8ecff; }
+  canvas { display: block; }
+
+  :root {
+    --cyan: #5fd8ff;
+    --soft: #9fc4dd;
+    --line: rgba(110, 200, 255, .22);
+  }
+
+  /* 电影感暗角 */
+  .vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(ellipse at center,
+      rgba(0,0,0,0) 44%,
+      rgba(2,8,20,0.46) 78%,
+      rgba(0,0,0,0.92) 100%);
+  }
+
+  /* 顶部文字 */
+  .hud { position: fixed; z-index: 6; pointer-events: none; text-shadow: 0 2px 16px rgba(0,0,0,.95); }
+  .hud.tl { top: 22px; left: 28px; }
+  .hud.tr { top: 24px; right: 28px; text-align: right; }
+  .hud h1 { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #eefaff; }
+  .hud .sub { margin-top: 6px; font-size: 12.5px; letter-spacing: .7px; opacity: .80; color: #a8cfe8; }
+  .hud .hint { font-size: 11px; letter-spacing: .45px; opacity: .58; line-height: 1.72; color: #8fb4cc; }
+
+  /* 场分量图例 */
+  .charges { margin-top: 10px; display: flex; gap: 14px; font-size: 11px; letter-spacing: .1em; color: #9fc4dd; }
+  .charges span { display: inline-flex; align-items: center; gap: 6px; }
+  .charges i {
+    width: 7px; height: 7px; border-radius: 50%; display: inline-block;
+    box-shadow: 0 0 10px currentColor;
+  }
+
+  /* 顶部中央读数 */
+  .readout {
+    position: fixed; top: 24px; left: 50%; z-index: 8;
+    transform: translate(-50%, -12px) scale(.96);
+    min-width: 310px; padding: 10px 18px 11px;
+    border: 1px solid rgba(110,205,255,.38);
+    border-radius: 14px;
+    background: rgba(6,16,30,.78);
+    color: #cfe9ff; font-size: 11px; letter-spacing: .1em;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 0 34px rgba(70,170,255,.2);
+    opacity: 0; pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .readout.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .readout .ro-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .readout .ro-name { font-size: 13px; font-weight: 600; color: #eaf7ff; letter-spacing: .05em; }
+  .readout .ro-val { font-size: 12px; color: #9fe4ff; letter-spacing: .04em; }
+  .readout .ro-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #7fe0ff;
+    box-shadow: 0 0 12px #5fd8ff; display: inline-block; margin-right: 8px;
+    animation: roPulse .95s ease-in-out infinite alternate;
+  }
+  @keyframes roPulse { from { opacity: .35; transform: scale(.8); } to { opacity: 1; transform: scale(1.3); } }
+  .readout .ro-sub { margin-top: 7px; font-size: 10.5px; letter-spacing: .06em; color: #86aecb; }
+  .readout .ro-track { margin-top: 8px; height: 2px; border-radius: 2px; background: rgba(120,190,255,.16); overflow: hidden; }
+  .readout .ro-fill { height: 100%; width: 40%; background: linear-gradient(90deg, #3d8cff, #9fe4ff); transition: width .4s ease; }
+
+  /* 左下角控制台：27 个操作键，9 列 x 3 行 */
+  .controls {
+    position: fixed; left: 22px; bottom: 20px; z-index: 30;
+    display: grid; grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 6px; width: min(690px, calc(100vw - 410px));
+  }
+  button.ctl {
+    appearance: none; padding: 7px 2px 6px; border-radius: 9px;
+    border: 1px solid rgba(90,170,230,.22);
+    background: rgba(6,16,32,.74);
+    color: #cfe2f5; font-size: 10px; letter-spacing: .02em;
+    cursor: pointer; backdrop-filter: blur(10px);
+    transition: all .22s ease; font-family: inherit;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    white-space: nowrap;
+  }
+  button.ctl:hover {
+    border-color: rgba(120,215,255,.62);
+    background: rgba(14,46,78,.92);
+    box-shadow: 0 0 20px rgba(70,160,230,.24);
+  }
+  button.ctl.on {
+    border-color: rgba(150,230,255,.72);
+    background: rgba(24,76,118,.55);
+    color: #f0faff;
+  }
+  button.ctl kbd {
+    padding: 0 5px; border-radius: 4px;
+    border: 1px solid rgba(130,205,245,.24);
+    background: rgba(170,225,255,.06);
+    font-size: 8.5px; letter-spacing: 0; color: #8fb8d8;
+    font-family: inherit; line-height: 1.3;
+  }
+  button.ctl.on kbd { color: #c8ecff; border-color: rgba(150,225,255,.42); }
+
+  /* 右下角档案面板 */
+  .panel {
+    position: fixed; right: 22px; bottom: 20px; z-index: 30;
+    width: 356px; max-width: calc(100vw - 52px);
+    max-height: calc(100vh - 60px); overflow-y: auto;
+    padding: 18px 22px 20px;
+    border: 1px solid rgba(100,190,255,.24);
+    border-radius: 16px;
+    background: linear-gradient(160deg, rgba(6,20,38,.95), rgba(2,7,15,.92));
+    backdrop-filter: blur(14px);
+    box-shadow: 0 22px 60px rgba(0,0,0,.62);
+    opacity: 0; transform: translateY(18px); pointer-events: none;
+    transition: opacity .4s ease, transform .45s cubic-bezier(.2,.8,.2,1);
+  }
+  .panel.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  .panel .eyebrow { font-size: 10px; letter-spacing: .24em; color: #6fb0d8; text-transform: uppercase; }
+  .panel h2 { margin-top: 8px; font-size: 20px; font-weight: 600; letter-spacing: .05em; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 12px currentColor; flex: none; }
+  .panel p { margin-top: 11px; font-size: 12.5px; line-height: 1.78; color: #d2e6f5; }
+  .panel .close {
+    position: absolute; top: 10px; right: 12px; cursor: pointer;
+    width: 22px; height: 22px; line-height: 22px; text-align: center;
+    color: #6fb0d8; font-size: 16px; border-radius: 50%; transition: all .2s ease;
+  }
+  .panel .close:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .facts {
+    margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px;
+    padding-top: 12px; border-top: 1px solid rgba(100,190,255,.16);
+  }
+  .facts .fk { font-size: 10px; letter-spacing: .1em; color: #6fb0d8; }
+  .facts .fv { display: block; margin-top: 4px; font-size: 12px; font-weight: 500; color: #eef6ff; }
+
+  /* 电磁波谱浮层 */
+  .chart {
+    position: fixed; right: 22px; top: 150px; z-index: 26;
+    width: 320px; padding: 12px 14px 10px;
+    border: 1px solid rgba(100,195,255,.24);
+    border-radius: 14px;
+    background: rgba(5,16,30,.88);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 18px 46px rgba(0,0,0,.5);
+    opacity: 0; transform: translateX(14px); pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .chart.show { opacity: 1; transform: translateX(0); pointer-events: auto; }
+  .chart .ct-row { display: flex; align-items: center; justify-content: space-between; }
+  .chart .ct { font-size: 10px; letter-spacing: .2em; color: #6fb0d8; text-transform: uppercase; }
+  .chart .ct-nav { display: flex; gap: 4px; }
+  .chart .ct-nav button {
+    width: 21px; height: 21px; border-radius: 6px; cursor: pointer;
+    border: 1px solid rgba(110,205,255,.3); background: rgba(10,30,50,.85);
+    color: #9fe4ff; font-size: 12px; line-height: 1; font-family: inherit;
+    transition: all .18s ease;
+  }
+  .chart .ct-nav button:hover { border-color: rgba(150,225,255,.72); background: rgba(20,60,90,.92); }
+  .chart canvas { display: block; width: 100%; height: 148px; margin-top: 4px; }
+  .chart .cf { margin-top: 2px; font-size: 10px; letter-spacing: .04em; color: #8fb4cc; line-height: 1.65; }
+
+  .loader {
+    position: fixed; inset: 0; z-index: 20; display: flex;
+    align-items: center; justify-content: center;
+    background: #000; color: #8fc0e8; font-size: 15px; letter-spacing: 4px;
+    transition: opacity .8s ease;
+  }
+  .loader.hide { opacity: 0; pointer-events: none; }
+
+  @media (max-width: 1320px) {
+    .hud.tr { display: none; }
+  }
+  @media (max-width: 1140px) {
+    .controls { grid-template-columns: repeat(5, minmax(0,1fr)); width: calc(100vw - 410px); }
+  }
+  @media (max-width: 900px) {
+    .controls { width: calc(100vw - 44px); grid-template-columns: repeat(5, minmax(0,1fr)); bottom: 12px; left: 12px; }
+    .panel { left: 12px; right: 12px; bottom: 12px; width: auto; }
+    .chart { display: none; }
+    .readout { top: 82px; min-width: 250px; }
+    .hud.tl h1 { font-size: 18px; }
+    .hud.tl .sub:nth-child(3) { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="vignette"></div>
+
+<div class="hud tl">
+  <h1>光子 · 光的量子</h1>
+  <div class="sub">PHOTON · 电磁波的能量量子 · 无静止质量 · 自旋 1 · 真空光速 c</div>
+  <div class="sub" style="opacity:.45">※ 场景为概念化可视化；波长、能量按数量级示意</div>
+  <div class="charges">
+    <span style="color:#6fe0ff"><i></i>电场 E</span>
+    <span style="color:#b48cff"><i></i>磁场 B</span>
+    <span style="color:#9fe8ff"><i></i>传播方向 k</span>
+  </div>
+</div>
+
+<div class="hud tr">
+  <div class="hint">拖拽旋转 · 滚轮缩放 · 点击粒子查看档案</div>
+  <div class="hint" style="opacity:.45">␣ 暂停 · S 速度 · V 视角 · R 重置 · L 标签 · I 档案 · B 星空 · Z 镜头</div>
+  <div class="hint" style="opacity:.45">Q 波包 · E 电场 · G 磁场 · T 偏振 · D 螺旋度 · C 波长 · A 相位 · X 光谱 · U 干涉</div>
+  <div class="hint" style="opacity:.45">K 偏振片 · H 光电效应 · W 康普顿 · J 对产生 · Y 跃迁 · P 光压 · N 引力透镜 · M 折射</div>
+  <div class="hint" style="opacity:.45">F 切伦科夫 · O 光速 · Esc 关闭面板</div>
+</div>
+
+<div class="readout show" id="readout">
+  <div class="ro-row">
+    <span class="ro-name"><span class="ro-dot"></span><span id="ro-name">光子 · γ</span></span>
+    <span class="ro-val" id="ro-val">E = 2.48 eV</span>
+  </div>
+  <div class="ro-sub" id="ro-sub">电磁横波 · 电场与磁场相互垂直、同相振荡</div>
+  <div class="ro-track"><div class="ro-fill" id="ro-fill"></div></div>
+</div>
+
+<div class="controls" id="controls">
+  <button class="ctl" id="btn-pause">暂停<kbd>␣</kbd></button>
+  <button class="ctl" id="btn-speed">速度 ×1<kbd>S</kbd></button>
+  <button class="ctl" id="btn-view">自由视角<kbd>V</kbd></button>
+  <button class="ctl" id="btn-reset">重置<kbd>R</kbd></button>
+  <button class="ctl on" id="btn-labels">标签<kbd>L</kbd></button>
+  <button class="ctl" id="btn-info">档案<kbd>I</kbd></button>
+  <button class="ctl on" id="btn-bg">星空<kbd>B</kbd></button>
+  <button class="ctl" id="btn-zoom">镜头<kbd>Z</kbd></button>
+  <button class="ctl on" id="btn-wave">波包<kbd>Q</kbd></button>
+
+  <button class="ctl on" id="btn-efield">电场<kbd>E</kbd></button>
+  <button class="ctl on" id="btn-bfield">磁场<kbd>G</kbd></button>
+  <button class="ctl" id="btn-circular">偏振<kbd>T</kbd></button>
+  <button class="ctl" id="btn-helicity">螺旋度<kbd>D</kbd></button>
+  <button class="ctl" id="btn-ruler">波长<kbd>C</kbd></button>
+  <button class="ctl" id="btn-phase">相位<kbd>A</kbd></button>
+  <button class="ctl" id="btn-spectrum">光谱<kbd>X</kbd></button>
+  <button class="ctl" id="btn-interference">干涉<kbd>U</kbd></button>
+  <button class="ctl" id="btn-polarizer">偏振片<kbd>K</kbd></button>
+
+  <button class="ctl" id="btn-photo">光电效应<kbd>H</kbd></button>
+  <button class="ctl" id="btn-compton">康普顿<kbd>W</kbd></button>
+  <button class="ctl" id="btn-pair">对产生<kbd>J</kbd></button>
+  <button class="ctl" id="btn-transition">跃迁<kbd>Y</kbd></button>
+  <button class="ctl" id="btn-pressure">光压<kbd>P</kbd></button>
+  <button class="ctl" id="btn-lensing">引力透镜<kbd>N</kbd></button>
+  <button class="ctl" id="btn-refraction">折射<kbd>M</kbd></button>
+  <button class="ctl" id="btn-cherenkov">切伦科夫<kbd>F</kbd></button>
+  <button class="ctl" id="btn-lightspeed">光速<kbd>O</kbd></button>
+</div>
+
+<aside class="chart" id="chart">
+  <div class="ct-row">
+    <span class="ct">电磁波谱 · 光子能量</span>
+    <span class="ct-nav">
+      <button type="button" id="band-prev" title="更低能量">‹</button>
+      <button type="button" id="band-next" title="更高能量">›</button>
+    </span>
+  </div>
+  <canvas id="chart-canvas"></canvas>
+  <div class="cf" id="chart-foot">λ ≈ 500 nm · E ≈ 2.48 eV · h = 6.626×10⁻³⁴ J·s</div>
+</aside>
+
+<aside class="panel" id="panel">
+  <span class="close" id="panel-close">×</span>
+  <div class="eyebrow" id="p-unit">粒子档案</div>
+  <h2><span class="dot" id="p-dot"></span><span id="p-name"></span></h2>
+  <p id="p-desc"></p>
+  <div class="facts" id="p-facts"></div>
+</aside>
+
+<div class="loader" id="loader">正在发射光子…</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* =========================================================
+   光子 3D — 电磁波 / 量子光学的概念可视化
+   - 光子 = 行进的电磁波包，E ⊥ B ⊥ k
+   - 27 个操作键：波的本性 / 偏振与光谱 / 光与物质相互作用
+   ========================================================= */
+
+/* ---------- 关键尺度 ---------- */
+const TAU = Math.PI * 2;
+const UP = new THREE.Vector3(0, 1, 0);
+const ORIGIN = new THREE.Vector3(0, 0, 0);
+const X0 = -28;                 // 波轴起点
+const SPAN = 56;                // 波轴长度
+const AMP = 5.0;                // 场振幅
+const OMEGA = 2.1;              // 角频率
+const SIGMA = 12.0;             // 波包宽度
+const EXP_Y = -17;              // 实验小场景高度
+const EXP_TARGET = new THREE.Vector3(0, EXP_Y, 0);
+
+/* ---------- 场景 ---------- */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02040a);
+
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 3000);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  sizeChart();
+});
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.rotateSpeed = 0.7;
+controls.minDistance = 3.5;
+controls.maxDistance = 320;
+controls.enabled = false;
+
+scene.add(new THREE.AmbientLight(0x22364e, 1.1));
+const coreLight = new THREE.PointLight(0xbfe8ff, 30, 140, 1.4);
+coreLight.position.set(6, 10, 12);
+scene.add(coreLight);
+const rimLight = new THREE.PointLight(0x7f6fff, 16, 160, 1.5);
+rimLight.position.set(-12, -10, -12);
+scene.add(rimLight);
+
+/* ---------- 画布纹理工具 ---------- */
+function makeCanvas(size) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  return c;
+}
+
+/* 白色径向辉光（用材质颜色染色） */
+function glowTexture() {
+  const c = makeCanvas(256);
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0.00, 'rgba(255,255,255,1)');
+  g.addColorStop(0.16, 'rgba(255,255,255,0.92)');
+  g.addColorStop(0.38, 'rgba(255,255,255,0.34)');
+  g.addColorStop(0.70, 'rgba(255,255,255,0.08)');
+  g.addColorStop(1.00, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const GLOW_TEX = glowTexture();
+
+function glowSprite(scale, colorHex, opacity = 1) {
+  const m = new THREE.SpriteMaterial({
+    map: GLOW_TEX, color: colorHex, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true
+  });
+  const s = new THREE.Sprite(m);
+  s.scale.set(scale, scale, 1);
+  return s;
+}
+
+/* 动态文字标签（支持改文本） */
+const LABEL_FONT = 'bold 34px "Microsoft YaHei","PingFang SC","Segoe UI",sans-serif';
+const allLabels = [];
+function makeLabel(text, color, need) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthTest: false, depthWrite: false
+  }));
+  sprite.renderOrder = 900;
+  let current = color;
+
+  function draw(txt) {
+    ctx.font = LABEL_FONT;
+    const pad = 22, h = 62;
+    const w = Math.ceil(ctx.measureText(txt).width) + pad * 2;
+    canvas.width = w; canvas.height = h;
+    ctx.font = LABEL_FONT;
+    ctx.textBaseline = 'middle';
+    const r = 12;
+    ctx.fillStyle = 'rgba(4,12,24,0.66)';
+    ctx.beginPath();
+    ctx.moveTo(r, 0); ctx.lineTo(w - r, 0);
+    ctx.quadraticCurveTo(w, 0, w, r); ctx.lineTo(w, h - r);
+    ctx.quadraticCurveTo(w, h, w - r, h); ctx.lineTo(r, h);
+    ctx.quadraticCurveTo(0, h, 0, h - r); ctx.lineTo(0, r);
+    ctx.quadraticCurveTo(0, 0, r, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = current; ctx.globalAlpha = 0.52; ctx.lineWidth = 1; ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = current;
+    ctx.fillText(txt, pad, h / 2);
+    tex.needsUpdate = true;
+    sprite.userData.aspect = w / h;
+  }
+
+  draw(text);
+  sprite.userData.setText = (txt, col) => {
+    if (col) current = col;
+    draw(txt);
+  };
+  sprite.userData.need = need || null;
+  allLabels.push(sprite);
+  return sprite;
+}
+
+/* 星场 */
+function starfield() {
+  const n = 4200;
+  const pos = new Float32Array(n * 3);
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const u = Math.random(), v = Math.random();
+    const theta = TAU * u, phi = Math.acos(2 * v - 1);
+    const r = 300 + Math.random() * 820;
+    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    pos[i * 3 + 2] = r * Math.cos(phi);
+    const b = 0.5 + Math.random() * 0.5;
+    const tint = Math.random();
+    col[i * 3] = b * (tint > 0.75 ? 1.0 : 0.86);
+    col[i * 3 + 1] = b * (tint > 0.4 ? 0.95 : 0.9);
+    col[i * 3 + 2] = b * (tint < 0.3 ? 0.9 : 1.0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({
+    size: 1.7, vertexColors: true, transparent: true,
+    opacity: 0.92, sizeAttenuation: true, depthWrite: false
+  }));
+}
+const stars = starfield();
+scene.add(stars);
+
+/* ---------- 交互状态 ---------- */
+const state = {
+  paused: false,
+  speed: 1,
+  mode: 'cruise',
+  labels: true,
+  bg: true,
+  wave: true,
+  efield: true,
+  bfield: true,
+  circular: false,
+  helicity: false,
+  ruler: false,
+  phase: false,
+  spectrum: false,
+  interference: false,
+  polarizer: false,
+  lightspeed: false,
+  activeExp: null
+};
+
+let time = 0;
+let zoomStep = 0;
+let selectedId = null;
+let hoveredId = null;
+let selectedObj = null;
+let hoveredObj = null;
+let followTarget = null;
+let t = 0;
+
+/* ---------- 可点击粒子登记 ---------- */
+const clickable = [];
+const bodyMesh = new Map();
+function registerBody(id, mesh, radius) {
+  mesh.userData.bodyId = id;
+  clickable.push(mesh);
+  bodyMesh.set(id, { mesh, radius });
+}
+
+/* ---------- 电磁波谱数据 ---------- */
+const BANDS = [
+  { name: '无线电波', en: 'Radio', short: '射电', lambda: '≈ 1 m', energy: '≈ 1.2 μeV', ev: 1.2e-6, hex: 0xff9a6b, tHex: '#ffb99a', wave: 16 },
+  { name: '微波', en: 'Microwave', short: '微波', lambda: '≈ 1 cm', energy: '≈ 124 μeV', ev: 1.24e-4, hex: 0xffb06b, tHex: '#ffc99a', wave: 13 },
+  { name: '红外', en: 'Infrared', short: '红外', lambda: '≈ 10 μm', energy: '≈ 0.12 eV', ev: 0.124, hex: 0xff7f9f, tHex: '#ffa8bd', wave: 10 },
+  { name: '可见光', en: 'Visible', short: '可见', lambda: '≈ 500 nm', energy: '≈ 2.48 eV', ev: 2.48, hex: 0x9fe8ff, tHex: '#c8f6ff', wave: 7.5 },
+  { name: '紫外', en: 'Ultraviolet', short: '紫外', lambda: '≈ 100 nm', energy: '≈ 12.4 eV', ev: 12.4, hex: 0xa88cff, tHex: '#c4b0ff', wave: 5.6 },
+  { name: 'X 射线', en: 'X-ray', short: 'X 射线', lambda: '≈ 1 nm', energy: '≈ 1.24 keV', ev: 1240, hex: 0x8fa8ff, tHex: '#b0c2ff', wave: 4 },
+  { name: 'γ 射线', en: 'Gamma', short: 'γ 射线', lambda: '≈ 1 pm', energy: '≈ 1.24 MeV', ev: 1.24e6, hex: 0xeaf7ff, tHex: '#ffffff', wave: 2.8 }
+];
+let bandIndex = 3;
+
+/* ---------- 波的基本参数 ---------- */
+let lambda = BANDS[bandIndex].wave;
+let waveTime = 0;
+let packetX = 0;
+let polMix = 0;
+const POL_THETA = 0.72;       // 偏振片透光轴角度
+
+function smoothstep(a, b, x) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+function wrapDx(d) {
+  d = ((d % SPAN) + SPAN) % SPAN;
+  return d > SPAN / 2 ? d - SPAN : d;
+}
+
+function worldPacketX() {
+  return ((packetX + SPAN / 2) % SPAN + SPAN) % SPAN - SPAN / 2;
+}
+
+/* 某一点的电场矢量（E 在 y-z 平面内，B = k̂ × E） */
+function fieldAt(x) {
+  const k = TAU / lambda;
+  const th = k * x - OMEGA * waveTime;
+  const s = Math.sin(th), c = Math.cos(th);
+  const d = wrapDx(x - packetX);
+  const env = Math.exp(-(d * d) / (SIGMA * SIGMA));
+
+  let ey = s;
+  let ez = polMix * c;
+
+  if (state.polarizer) {
+    const ay = Math.cos(POL_THETA), az = Math.sin(POL_THETA);
+    const dot = ey * ay + ez * az;
+    const w = smoothstep(5.0, 6.8, x);
+    ey += (dot * ay - ey) * w;
+    ez += (dot * az - ez) * w;
+  }
+
+  const A = AMP * env;
+  return { y: ey * A, z: ez * A };
+}
+
+/* ---------- 波轴与场线 ---------- */
+const waveGroup = new THREE.Group();
+scene.add(waveGroup);
+
+const axisLine = new THREE.Line(
+  new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(X0 - 1, 0, 0), new THREE.Vector3(29, 0, 0)
+  ]),
+  new THREE.LineDashedMaterial({
+    color: 0x5f9dc8, dashSize: 0.9, gapSize: 0.7,
+    transparent: true, opacity: 0.38, depthWrite: false
+  })
+);
+axisLine.computeLineDistances();
+waveGroup.add(axisLine);
+
+const axisCone = new THREE.Mesh(
+  new THREE.ConeGeometry(0.46, 1.7, 16),
+  new THREE.MeshBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.7, depthWrite: false })
+);
+axisCone.position.set(29.4, 0, 0);
+axisCone.rotation.z = -Math.PI / 2;
+waveGroup.add(axisCone);
+
+const axisLabel = makeLabel('传播方向 k', '#9fd8ff');
+axisLabel.position.set(25.5, 2.4, 0);
+waveGroup.add(axisLabel);
+
+const WAVE_N = 300;
+function makeFieldLine(hex, opacity) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array((WAVE_N + 1) * 3), 3));
+  const mat = new THREE.LineBasicMaterial({
+    color: hex, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const line = new THREE.Line(geo, mat);
+  line.frustumCulled = false;
+  waveGroup.add(line);
+  return { geo, mat, line, arr: geo.attributes.position.array };
+}
+const eLine = makeFieldLine(0x6fe0ff, 0.92);
+const bLine = makeFieldLine(0xb48cff, 0.88);
+
+const COMB_N = 29;
+function makeComb(hex, opacity) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(COMB_N * 2 * 3), 3));
+  const mat = new THREE.LineBasicMaterial({
+    color: hex, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const seg = new THREE.LineSegments(geo, mat);
+  seg.frustumCulled = false;
+  waveGroup.add(seg);
+  return { geo, mat, seg, arr: geo.attributes.position.array };
+}
+const eComb = makeComb(0x6fe0ff, 0.30);
+const bComb = makeComb(0xb48cff, 0.26);
+
+/* 场分量标签 */
+const eLabel = makeLabel('电场 E', '#8fe8ff', () => state.efield);
+eLabel.position.set(-19, 7.4, 0);
+waveGroup.add(eLabel);
+
+const bLabel = makeLabel('磁场 B', '#c4a8ff', () => state.bfield);
+bLabel.position.set(-19, 0, 7.4);
+waveGroup.add(bLabel);
+
+/* ---------- 光子本体 ---------- */
+const photonGroup = new THREE.Group();
+waveGroup.add(photonGroup);
+
+const photonCore = new THREE.Mesh(
+  new THREE.SphereGeometry(0.52, 24, 24),
+  new THREE.MeshStandardMaterial({
+    color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.1,
+    roughness: 0.25, metalness: 0.1
+  })
+);
+photonGroup.add(photonCore);
+registerBody('photon', photonCore, 1.6);
+
+const photonHalo = glowSprite(34, 0x9fe8ff, 0.10);
+photonGroup.add(photonHalo);
+
+const photonGlow = glowSprite(5.0, 0x9fe8ff, 0.85);
+photonGroup.add(photonGlow);
+
+const photonRing = (() => {
+  const c = makeCanvas(256);
+  const x = c.getContext('2d');
+  x.strokeStyle = 'rgba(255,255,255,0.95)';
+  x.lineWidth = 7;
+  x.beginPath(); x.arc(128, 128, 100, 0, TAU); x.stroke();
+  x.strokeStyle = 'rgba(255,255,255,0.22)';
+  x.lineWidth = 18;
+  x.beginPath(); x.arc(128, 128, 100, 0, TAU); x.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, color: 0x9fe8ff, transparent: true, opacity: 0.85,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  }));
+  s.scale.set(3.4, 3.4, 1);
+  photonGroup.add(s);
+  return s;
+})();
+
+const photonLabel = makeLabel('γ · 光子', '#d8f8ff');
+photonLabel.position.set(0, 4.6, 0);
+photonGroup.add(photonLabel);
+
+/* 电场 / 磁场采样标记（可点击） */
+const eMarker = (() => {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 12), new THREE.MeshBasicMaterial({ color: 0x9fe8ff }));
+  g.add(m);
+  const gl = glowSprite(1.7, 0x6fe0ff, 0.8);
+  g.add(gl);
+  waveGroup.add(g);
+  registerBody('efield', m, 0.9);
+  return g;
+})();
+
+const bMarker = (() => {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 12), new THREE.MeshBasicMaterial({ color: 0xc4a8ff }));
+  g.add(m);
+  const gl = glowSprite(1.7, 0xb48cff, 0.8);
+  g.add(gl);
+  waveGroup.add(g);
+  registerBody('bfield', m, 0.9);
+  return g;
+})();
+
+/* ---------- 波长标尺 ---------- */
+const rulerGroup = new THREE.Group();
+rulerGroup.position.set(0, -5.8, 0);
+waveGroup.add(rulerGroup);
+
+const rulerGeo = new THREE.BufferGeometry();
+rulerGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * 3), 3));
+const rulerLine = new THREE.LineSegments(rulerGeo, new THREE.LineBasicMaterial({
+  color: 0x9fe8ff, transparent: true, opacity: 0.55,
+  blending: THREE.AdditiveBlending, depthWrite: false
+}));
+rulerGroup.add(rulerLine);
+
+const rulerLabel = makeLabel('λ ≈ 500 nm', '#bff0ff', () => state.ruler);
+rulerLabel.position.set(0, -1.9, 0);
+rulerGroup.add(rulerLabel);
+
+function setRulerGeometry() {
+  const h = lambda / 2, H = 1.5;
+  const a = rulerGeo.attributes.position.array;
+  /* 左刻度 */
+  a[0] = -h; a[1] = 0; a[2] = 0;
+  a[3] = -h; a[4] = H; a[5] = 0;
+  /* 右刻度 */
+  a[6] = h; a[7] = 0; a[8] = 0;
+  a[9] = h; a[10] = H; a[11] = 0;
+  /* 横线 */
+  a[12] = -h; a[13] = 0; a[14] = 0;
+  a[15] = h; a[16] = 0; a[17] = 0;
+  rulerGeo.attributes.position.needsUpdate = true;
+}
+
+/* ---------- 相位标记 ---------- */
+const phaseDots = [];
+for (let i = 0; i < 9; i++) {
+  const sp = glowSprite(1.1, 0xffd98f, 0.9);
+  sp.visible = false;
+  waveGroup.add(sp);
+  phaseDots.push(sp);
+}
+
+const phaseLabel = makeLabel('相位 φ = ωt − kx', '#ffd98f', () => state.phase);
+phaseLabel.position.set(0, 9.6, 0);
+waveGroup.add(phaseLabel);
+
+/* ---------- 自旋 / 螺旋度 ---------- */
+const helicityGroup = new THREE.Group();
+waveGroup.add(helicityGroup);
+
+const helicityRing = new THREE.Mesh(
+  new THREE.TorusGeometry(2.6, 0.055, 8, 96),
+  new THREE.MeshBasicMaterial({
+    color: 0xffd98f, transparent: true, opacity: 0.7,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  })
+);
+helicityRing.rotation.y = Math.PI / 2;
+helicityGroup.add(helicityRing);
+
+const helicityRing2 = helicityRing.clone();
+helicityRing2.scale.setScalar(0.82);
+helicityRing2.material = helicityRing.material.clone();
+helicityRing2.material.opacity = 0.4;
+helicityGroup.add(helicityRing2);
+
+const helicityArrow = new THREE.Mesh(
+  new THREE.ConeGeometry(0.28, 0.9, 14),
+  new THREE.MeshBasicMaterial({
+    color: 0xffd98f, transparent: true, opacity: 0.8,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  })
+);
+helicityArrow.position.set(3.4, 0, 0);
+helicityArrow.rotation.z = -Math.PI / 2;
+helicityGroup.add(helicityArrow);
+
+const helicityGlow = glowSprite(2.6, 0xffd98f, 0.35);
+helicityGroup.add(helicityGlow);
+
+const helicityDot = glowSprite(1.5, 0xffe8b8, 0.95);
+helicityGroup.add(helicityDot);
+
+const helicityLabel = makeLabel('自旋 1 ħ · 螺旋度 ±1', '#ffd98f', () => state.helicity);
+helicityLabel.position.set(0, 4.0, 0);
+helicityGroup.add(helicityLabel);
+
+function refreshHelicityLabel() {
+  helicityLabel.userData.setText(
+    state.circular ? '螺旋度 h = +1 ħ · 圆偏振' : '自旋 1 ħ · 螺旋度 ±1',
+    '#ffd98f'
+  );
+}
+
+/* ---------- 偏振片 ---------- */
+const filterGroup = new THREE.Group();
+filterGroup.position.set(6, 0, 0);
+filterGroup.visible = false;
+waveGroup.add(filterGroup);
+
+{
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(6.4, 64),
+    new THREE.MeshBasicMaterial({
+      color: 0x6fe0ff, transparent: true, opacity: 0.055,
+      side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+    })
+  );
+  disc.rotation.y = Math.PI / 2;
+  filterGroup.add(disc);
+
+  const rim = new THREE.Mesh(
+    new THREE.RingGeometry(6.3, 6.45, 72),
+    new THREE.MeshBasicMaterial({
+      color: 0x9fe8ff, transparent: true, opacity: 0.45,
+      side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+    })
+  );
+  rim.rotation.y = Math.PI / 2;
+  filterGroup.add(rim);
+
+  /* 透光轴 */
+  const ax = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, -6.2 * Math.cos(POL_THETA), -6.2 * Math.sin(POL_THETA)),
+      new THREE.Vector3(0, 6.2 * Math.cos(POL_THETA), 6.2 * Math.sin(POL_THETA))
+    ]),
+    new THREE.LineBasicMaterial({
+      color: 0x9fe8ff, transparent: true, opacity: 0.8,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  filterGroup.add(ax);
+}
+
+const filterLabel = makeLabel('偏振片 · 只透过沿透光轴的分量', '#bff0ff', () => state.polarizer);
+filterLabel.position.set(6, 7.8, 0);
+waveGroup.add(filterLabel);
+
+/* ---------- 光速光锥 ---------- */
+const lightGroup = new THREE.Group();
+lightGroup.visible = false;
+scene.add(lightGroup);
+
+const lightShells = [];
+for (let i = 0; i < 3; i++) {
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 48, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0x6fd8ff, transparent: true, opacity: 0.05,
+      side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  m.userData.phase = i / 3;
+  lightGroup.add(m);
+  lightShells.push(m);
+}
+
+const lightLabel = makeLabel('光速 c = 299 792 458 m/s · 真空光速恒定', '#bff0ff', () => state.lightspeed);
+lightLabel.position.set(0, 27, 0);
+lightGroup.add(lightLabel);
+
+/* ---------- 双缝干涉（U） ---------- */
+const expInterference = new THREE.Group();
+expInterference.position.set(0, EXP_Y, 0);
+expInterference.visible = false;
+scene.add(expInterference);
+
+const interferenceRings = [];
+{
+  const slitA = new THREE.Vector3(0, 2.4, 0);
+  const slitB = new THREE.Vector3(0, -2.4, 0);
+
+  for (const [p, tag] of [[slitA, 'S₁'], [slitB, 'S₂']]) {
+    const g = glowSprite(2.4, 0x9fe8ff, 0.9);
+    g.position.copy(p);
+    expInterference.add(g);
+    const lb = makeLabel(tag, '#bff0ff', () => state.interference);
+    lb.position.copy(p).add(new THREE.Vector3(-1.6, 0, 0));
+    expInterference.add(lb);
+  }
+
+  for (const src of [slitA, slitB]) {
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(
+        new THREE.RingGeometry(0.97, 1.0, 64),
+        new THREE.MeshBasicMaterial({
+          color: 0x7fe8ff, transparent: true, opacity: 0,
+          side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+        })
+      );
+      m.rotation.y = Math.PI / 2;
+      m.position.copy(src);
+      m.userData.life = i / 10;
+      m.userData.max = 3.2;
+      expInterference.add(m);
+      interferenceRings.push({ m, src });
+    }
+  }
+
+  /* 条纹屏幕 */
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 256;
+  const cx = cv.getContext('2d');
+  cx.fillStyle = '#04101c';
+  cx.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x++) {
+    const v = Math.pow(Math.abs(Math.cos(x * 0.085 + Math.sin(x * 0.011) * 1.2)), 2.2);
+    const ga = cx.createLinearGradient(0, 0, 0, 256);
+    ga.addColorStop(0, 'rgba(9,26,44,0)');
+    ga.addColorStop(0.5, 'rgba(159,232,255,' + (0.10 + v * 0.8).toFixed(3) + ')');
+    ga.addColorStop(1, 'rgba(9,26,44,0)');
+    cx.fillStyle = ga;
+    cx.fillRect(x, 0, 1, 256);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const screen = new THREE.Mesh(
+    new THREE.PlaneGeometry(9, 12),
+    new THREE.MeshBasicMaterial({
+      map: tex, transparent: true, opacity: 0.9,
+      side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  screen.rotation.y = Math.PI / 2;
+  screen.position.set(9, 0, 0);
+  expInterference.add(screen);
+
+  const sLabel = makeLabel('干涉条纹 · 双缝相干叠加', '#9fe8ff', () => state.interference);
+  sLabel.position.set(9, 7.2, 0);
+  expInterference.add(sLabel);
+}
+
+/* 通用小球 + 辉光 */
+function glowDot(hex, size) {
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(size * 0.22, 14, 14),
+    new THREE.MeshBasicMaterial({ color: hex })
+  );
+  g.add(core);
+  const gl = glowSprite(size, hex, 0.85);
+  g.add(gl);
+  return g;
+}
+
+/* ---------- 光电效应（H） ---------- */
+const expPhoto = new THREE.Group();
+expPhoto.position.set(0, EXP_Y, 0);
+expPhoto.visible = false;
+scene.add(expPhoto);
+
+const photoLabel = makeLabel('光电效应 · hν > W 才能打出电子', '#ffd98f', () => state.activeExp === 'photo');
+photoLabel.position.set(0, 8.6, 0);
+expPhoto.add(photoLabel);
+
+const photoPlateLabel = makeLabel('金属板 · 逸出功 W ≈ 2.2 eV', '#9fe8ff', () => state.activeExp === 'photo');
+photoPlateLabel.position.set(4.8, -6.9, 0);
+expPhoto.add(photoPlateLabel);
+
+const photoPlate = new THREE.Mesh(
+  new THREE.BoxGeometry(0.6, 9.2, 9.2),
+  new THREE.MeshStandardMaterial({
+    color: 0x9fb8d0, metalness: 0.88, roughness: 0.3,
+    emissive: 0x15324c, emissiveIntensity: 0.8
+  })
+);
+photoPlate.position.set(4.6, 0, 0);
+expPhoto.add(photoPlate);
+
+const photoPlateGlow = glowSprite(17, 0x7fd0ff, 0.13);
+photoPlateGlow.position.set(4.6, 0, 0);
+expPhoto.add(photoPlateGlow);
+
+expPhoto.add(new THREE.Line(
+  new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-11, 0, 0), new THREE.Vector3(4.2, 0, 0)
+  ]),
+  new THREE.LineBasicMaterial({
+    color: 0x8fe8ff, transparent: true, opacity: 0.16, depthWrite: false
+  })
+));
+
+const photoPacket = glowDot(0xffffff, 2.6);
+expPhoto.add(photoPacket);
+
+const photoElectrons = [];
+for (let i = 0; i < 12; i++) {
+  const d = glowDot(0xffd98f, 1.5);
+  d.visible = false;
+  expPhoto.add(d);
+  photoElectrons.push({ g: d, vel: new THREE.Vector3(), life: 0, max: 1 });
+}
+let photoClock = 0;
+let photoFired = false;
+
+function spawnPhotoElectrons() {
+  let n = 0;
+  for (const e of photoElectrons) {
+    if (e.g.visible) continue;
+    if (n++ >= 5) break;
+    e.g.position.set(4.9, (Math.random() - 0.5) * 7.2, (Math.random() - 0.5) * 7.2);
+    e.vel.set(6 + Math.random() * 6, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
+    e.life = e.max = 0.9 + Math.random() * 0.7;
+    e.g.scale.setScalar(1);
+    e.g.visible = true;
+  }
+}
+
+function updatePhoto(dt) {
+  photoClock += dt;
+  const T = 3.0;
+  const u = (photoClock % T) / T;
+  const px = -11 + u * 15.2;
+  photoPacket.position.set(px, 0, 0);
+  photoPacket.visible = u < 0.96;
+
+  if (u < 0.9) photoFired = false;
+  if (u >= 0.9 && !photoFired) {
+    photoFired = true;
+    const b = BANDS[bandIndex];
+    if (b.ev > 2.2) {
+      spawnPhotoElectrons();
+      flashReadout('光电效应 · hν = ' + b.energy + ' > W ≈ 2.2 eV，电子逸出');
+    } else {
+      flashReadout('hν = ' + b.energy + ' < W ≈ 2.2 eV · 能量不足，无电子逸出');
+    }
+  }
+
+  for (const e of photoElectrons) {
+    if (!e.g.visible) continue;
+    e.life -= dt;
+    if (e.life <= 0) { e.g.visible = false; continue; }
+    e.g.position.addScaledVector(e.vel, dt);
+    e.g.scale.setScalar(Math.max(0.18, e.life / e.max));
+  }
+}
+
+/* ---------- 康普顿散射（W） ---------- */
+const expCompton = new THREE.Group();
+expCompton.position.set(0, EXP_Y, 0);
+expCompton.visible = false;
+scene.add(expCompton);
+
+const comptonLabel = makeLabel('康普顿散射 · 光子损失能量，波长变长', '#bff0ff', () => state.activeExp === 'compton');
+comptonLabel.position.set(0, 9.0, 0);
+expCompton.add(comptonLabel);
+
+const comptonElectron = glowDot(0xffcf7a, 4.0);
+expCompton.add(comptonElectron);
+registerBody('electron', comptonElectron.children[0], 2.4);
+
+const comptonIn = glowDot(0x9fe8ff, 2.6);
+expCompton.add(comptonIn);
+
+const comptonOut = glowDot(0x9fe8ff, 2.2);
+comptonOut.visible = false;
+expCompton.add(comptonOut);
+
+{
+  const l1 = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-11, 0, 0), new THREE.Vector3(10, 0, 0)
+    ]),
+    new THREE.LineDashedMaterial({
+      color: 0x5f9dc8, dashSize: 0.6, gapSize: 0.5,
+      transparent: true, opacity: 0.25, depthWrite: false
+    })
+  );
+  l1.computeLineDistances();
+  expCompton.add(l1);
+
+  expCompton.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0), new THREE.Vector3(9, 5, 0)
+    ]),
+    new THREE.LineBasicMaterial({
+      color: 0xffd98f, transparent: true, opacity: 0.28, depthWrite: false
+    })
+  ));
+}
+let comptonClock = 0;
+
+function updateCompton(dt) {
+  comptonClock += dt;
+  const T = 3.4;
+  const u = (comptonClock % T) / T;
+
+  if (u < 0.38) {
+    const s = u / 0.38;
+    comptonIn.visible = true;
+    comptonIn.position.set(-11 + s * 11, 0, 0);
+    comptonOut.visible = false;
+    comptonElectron.position.set(0, 0, 0);
+    comptonElectron.scale.setScalar(1);
+  } else if (u < 0.72) {
+    const s = (u - 0.38) / 0.34;
+    comptonIn.visible = false;
+    comptonOut.visible = true;
+    comptonOut.position.set(s * 9, s * 5, 0);
+    comptonOut.scale.setScalar(1 - s * 0.18);
+    comptonElectron.position.set(-s * 4.5, -s * 2.5, 0);
+    comptonElectron.scale.setScalar(1 - s * 0.2);
+  } else {
+    comptonIn.visible = false;
+    comptonOut.visible = false;
+    comptonElectron.position.set(0, 0, 0);
+    comptonElectron.scale.setScalar(1);
+  }
+}
+
+/* ---------- 正负电子对产生（J） ---------- */
+const expPair = new THREE.Group();
+expPair.position.set(0, EXP_Y, 0);
+expPair.visible = false;
+scene.add(expPair);
+
+const pairLabel = makeLabel('γ → e⁺ + e⁻ · 光子能量转化为质量', '#c4b0ff', () => state.activeExp === 'pair');
+pairLabel.position.set(0, 9.0, 0);
+expPair.add(pairLabel);
+
+const pairNucleus = new THREE.Mesh(
+  new THREE.SphereGeometry(1.7, 28, 28),
+  new THREE.MeshStandardMaterial({
+    color: 0x6f8298, metalness: 0.7, roughness: 0.35,
+    emissive: 0x122840, emissiveIntensity: 0.9
+  })
+);
+expPair.add(pairNucleus);
+expPair.add((() => {
+  const gl = glowSprite(8, 0xffd98f, 0.28);
+  return gl;
+})());
+
+const pairRing = new THREE.Mesh(
+  new THREE.TorusGeometry(2.9, 0.05, 8, 80),
+  new THREE.MeshBasicMaterial({
+    color: 0xffd98f, transparent: true, opacity: 0.45,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  })
+);
+pairRing.rotation.x = Math.PI / 2;
+expPair.add(pairRing);
+
+const pairPacket = glowDot(0xffffff, 2.6);
+expPair.add(pairPacket);
+
+const pairNeg = glowDot(0xffd98f, 2.4);
+const pairPos = glowDot(0xff9fc4, 2.4);
+pairNeg.visible = false;
+pairPos.visible = false;
+expPair.add(pairNeg, pairPos);
+
+let pairClock = 0;
+
+function updatePair(dt) {
+  pairClock += dt;
+  const T = 3.8;
+  const u = (pairClock % T) / T;
+
+  if (u < 0.34) {
+    const s = u / 0.34;
+    pairPacket.visible = true;
+    pairPacket.position.set(-11 + s * 9, 0, 0);
+    pairNeg.visible = false;
+    pairPos.visible = false;
+  } else if (u < 0.86) {
+    const s = (u - 0.34) / 0.52;
+    pairPacket.visible = false;
+    pairNeg.visible = true;
+    pairPos.visible = true;
+    const x = -2 + s * 9;
+    const y = 5.4 * Math.sin(Math.PI * s);
+    const z = 2.6 * Math.sin(Math.PI * s);
+    pairNeg.position.set(x, y, z);
+    pairPos.position.set(x, -y, -z);
+    const sc = Math.min(1, s * 4);
+    pairNeg.scale.setScalar(sc);
+    pairPos.scale.setScalar(sc);
+  } else {
+    pairPacket.visible = false;
+    pairNeg.visible = false;
+    pairPos.visible = false;
+  }
+
+  pairRing.rotation.z += dt * 0.6;
+}
+
+/* ---------- 原子跃迁（Y） ---------- */
+const expTrans = new THREE.Group();
+expTrans.position.set(0, EXP_Y, 0);
+expTrans.visible = false;
+scene.add(expTrans);
+
+const transLabel = makeLabel('原子跃迁 · hν = E₂ − E₁', '#bff0ff', () => state.activeExp === 'transition');
+transLabel.position.set(0, 9.0, 0);
+expTrans.add(transLabel);
+
+const transNucleus = new THREE.Mesh(
+  new THREE.SphereGeometry(0.9, 24, 24),
+  new THREE.MeshStandardMaterial({
+    color: 0xffd98f, emissive: 0xffb84f, emissiveIntensity: 0.9,
+    roughness: 0.3, metalness: 0.2
+  })
+);
+expTrans.add(transNucleus);
+
+const transOrbits = [];
+for (const r of [3.0, 5.4]) {
+  const o = new THREE.Mesh(
+    new THREE.TorusGeometry(r, 0.035, 6, 96),
+    new THREE.MeshBasicMaterial({
+      color: 0x6fd8ff, transparent: true, opacity: 0.3,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  expTrans.add(o);
+  transOrbits.push(o);
+}
+
+const transElectron = glowDot(0x9fe8ff, 2.6);
+expTrans.add(transElectron);
+
+const transPhoton = glowDot(0x9fe8ff, 2.8);
+transPhoton.visible = false;
+expTrans.add(transPhoton);
+
+let transT = 0;
+let transPhase = 0;
+let transAngle = 0;
+let transRadius = 5.4;
+const transPhotonDir = new THREE.Vector3(1, 0.18, 0).normalize();
+
+function updateTransition(dt) {
+  transT += dt;
+  transAngle += dt * 1.4;
+
+  if (transPhase === 0) {
+    transRadius += (5.4 - transRadius) * Math.min(1, dt * 3);
+    if (transT > 2.2) { transPhase = 1; transT = 0; }
+  } else if (transPhase === 1) {
+    transRadius += (3.0 - transRadius) * Math.min(1, dt * 7);
+    if (transT > 0.5) {
+      transPhase = 2;
+      transT = 0;
+      transPhoton.visible = true;
+      transPhoton.position.set(3, 0, 0);
+      transPhoton.scale.setScalar(1);
+    }
+  } else if (transPhase === 2) {
+    transPhoton.position.addScaledVector(transPhotonDir, dt * 9);
+    transPhoton.scale.setScalar(Math.max(0.12, 1 - transT / 1.5));
+    if (transT > 1.4) {
+      transPhase = 3;
+      transT = 0;
+      transPhoton.visible = false;
+    }
+  } else {
+    transRadius += (5.4 - transRadius) * Math.min(1, dt * 2);
+    if (transT > 1.2) { transPhase = 0; transT = 0; }
+  }
+
+  transElectron.position.set(
+    Math.cos(transAngle) * transRadius,
+    Math.sin(transAngle) * transRadius,
+    0
+  );
+}
+
+/* ---------- 光压（P） ---------- */
+const expPressure = new THREE.Group();
+expPressure.position.set(0, EXP_Y, 0);
+expPressure.visible = false;
+scene.add(expPressure);
+
+const pressureLabel = makeLabel('光压 · 光子动量 p = h/λ 推动帆面', '#ffd98f', () => state.activeExp === 'pressure');
+pressureLabel.position.set(0, 9.0, 0);
+expPressure.add(pressureLabel);
+
+const sailGroup = new THREE.Group();
+expPressure.add(sailGroup);
+
+const sail = new THREE.Mesh(
+  new THREE.PlaneGeometry(9, 9),
+  new THREE.MeshStandardMaterial({
+    color: 0xdfeeff, metalness: 0.75, roughness: 0.28,
+    side: THREE.DoubleSide, emissive: 0x1a3c5c, emissiveIntensity: 0.7,
+    transparent: true, opacity: 0.82
+  })
+);
+sail.rotation.y = Math.PI / 2;
+sailGroup.add(sail);
+
+const sailEdge = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.PlaneGeometry(9, 9)),
+  new THREE.LineBasicMaterial({
+    color: 0x9fe8ff, transparent: true, opacity: 0.55, depthWrite: false
+  })
+);
+sailEdge.rotation.y = Math.PI / 2;
+sailGroup.add(sailEdge);
+
+sailGroup.position.x = 2.6;
+
+const pressurePhotons = [];
+for (let i = 0; i < 5; i++) {
+  const p = glowDot(0x9fe8ff, 2.0);
+  expPressure.add(p);
+  pressurePhotons.push({ g: p, dy: (Math.random() - 0.5) * 6.5, dz: (Math.random() - 0.5) * 6.5 });
+}
+let pressureClock = 0;
+
+function updatePressure(dt) {
+  pressureClock += dt;
+  sailGroup.position.x = 2.6 + 0.5 + 0.32 * Math.sin(time * 1.9);
+  pressurePhotons.forEach((p, i) => {
+    const u = (pressureClock * 0.42 + i / pressurePhotons.length) % 1;
+    p.g.position.set(-12 + u * 14.6, p.dy, p.dz);
+    p.g.scale.setScalar(0.7 + Math.sin(u * Math.PI) * 0.6);
+  });
+}
+
+/* ---------- 引力透镜（N） ---------- */
+const expLens = new THREE.Group();
+expLens.position.set(0, EXP_Y, 0);
+expLens.visible = false;
+scene.add(expLens);
+
+const lensLabel = makeLabel('引力透镜 · 质量弯曲时空，光线沿测地线偏折', '#c4b0ff', () => state.activeExp === 'lensing');
+lensLabel.position.set(0, 9.4, 0);
+expLens.add(lensLabel);
+
+const lensMass = new THREE.Mesh(
+  new THREE.SphereGeometry(2.2, 32, 32),
+  new THREE.MeshStandardMaterial({
+    color: 0x0a1220, emissive: 0x14263f, emissiveIntensity: 0.65,
+    roughness: 0.45, metalness: 0.3
+  })
+);
+expLens.add(lensMass);
+
+const lensGlow = glowSprite(12, 0x9f8bff, 0.22);
+expLens.add(lensGlow);
+
+const lensRing = new THREE.Mesh(
+  new THREE.TorusGeometry(3.5, 0.06, 8, 96),
+  new THREE.MeshBasicMaterial({
+    color: 0xc4b0ff, transparent: true, opacity: 0.45,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  })
+);
+expLens.add(lensRing);
+
+const lensCurve = new THREE.QuadraticBezierCurve3(
+  new THREE.Vector3(-10, 5.6, 0),
+  new THREE.Vector3(0, -6.6, 0),
+  new THREE.Vector3(10, 5.6, 0)
+);
+
+expLens.add(new THREE.Line(
+  new THREE.BufferGeometry().setFromPoints(lensCurve.getPoints(90)),
+  new THREE.LineBasicMaterial({
+    color: 0x7fe8ff, transparent: true, opacity: 0.45,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  })
+));
+
+{
+  const straight = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-10, 5.6, 0), new THREE.Vector3(10, 5.6, 0)
+    ]),
+    new THREE.LineDashedMaterial({
+      color: 0x5f9dc8, dashSize: 0.7, gapSize: 0.6,
+      transparent: true, opacity: 0.2, depthWrite: false
+    })
+  );
+  straight.computeLineDistances();
+  expLens.add(straight);
+}
+
+const lensPhoton = glowDot(0x9fe8ff, 2.6);
+expLens.add(lensPhoton);
+let lensClock = 0;
+
+function updateLensing(dt) {
+  lensClock += dt;
+  const u = (lensClock % 4.0) / 4.0;
+  lensPhoton.position.copy(lensCurve.getPointAt(u));
+  lensPhoton.scale.setScalar(0.85 + Math.sin(u * Math.PI) * 0.35);
+  lensRing.rotation.z += dt * 0.25;
+  lensMass.rotation.y += dt * 0.12;
+}
+
+/* ---------- 折射（M） ---------- */
+const expRefract = new THREE.Group();
+expRefract.position.set(0, EXP_Y, 0);
+expRefract.visible = false;
+scene.add(expRefract);
+
+const refractLabel = makeLabel('折射 · 介质中光速变慢，波长缩短', '#bff0ff', () => state.activeExp === 'refraction');
+refractLabel.position.set(0, 9.4, 0);
+expRefract.add(refractLabel);
+
+{
+  const upper = new THREE.Mesh(
+    new THREE.BoxGeometry(22, 0.14, 14),
+    new THREE.MeshBasicMaterial({
+      color: 0x8fd8ff, transparent: true, opacity: 0.25,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  upper.position.y = 0;
+  expRefract.add(upper);
+
+  const medium = new THREE.Mesh(
+    new THREE.BoxGeometry(22, 8, 14),
+    new THREE.MeshBasicMaterial({
+      color: 0x5fc8ff, transparent: true, opacity: 0.055,
+      depthWrite: false
+    })
+  );
+  medium.position.y = -4.1;
+  expRefract.add(medium);
+}
+
+const refractA = new THREE.Vector3(-8, 7.2, 0);
+const refractB = new THREE.Vector3(0, 0, 0);
+const refractC = new THREE.Vector3(5.6, -7.2, 0);
+
+expRefract.add(new THREE.Line(
+  new THREE.BufferGeometry().setFromPoints([refractA, refractB]),
+  new THREE.LineBasicMaterial({
+    color: 0x9fe8ff, transparent: true, opacity: 0.55,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  })
+));
+expRefract.add(new THREE.Line(
+  new THREE.BufferGeometry().setFromPoints([refractB, refractC]),
+  new THREE.LineBasicMaterial({
+    color: 0xffd98f, transparent: true, opacity: 0.55,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  })
+));
+
+function addRayTicks(a, b, spacing, hex) {
+  const dir = b.clone().sub(a);
+  const len = dir.length();
+  dir.normalize();
+  const perp = new THREE.Vector3(-dir.y, dir.x, 0).normalize().multiplyScalar(0.32);
+  const pts = [];
+  const n = Math.floor(len / spacing);
+  for (let i = 1; i < n; i++) {
+    const p = a.clone().addScaledVector(dir, i * spacing);
+    pts.push(p.clone().sub(perp), p.clone().add(perp));
+  }
+  expRefract.add(new THREE.LineSegments(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({
+      color: hex, transparent: true, opacity: 0.45,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  ));
+}
+addRayTicks(refractA, refractB, 1.55, 0x9fe8ff);
+addRayTicks(refractB, refractC, 0.95, 0xffd98f);
+
+const refractPhoton = glowDot(0xffffff, 2.6);
+expRefract.add(refractPhoton);
+
+const refractLen1 = refractA.distanceTo(refractB);
+const refractLen2 = refractB.distanceTo(refractC);
+let refractClock = 0;
+
+function updateRefraction(dt) {
+  refractClock += dt;
+  const u = (refractClock % 3.2) / 3.2;
+  const total = refractLen1 + refractLen2;
+  const d = u * total;
+  if (d <= refractLen1) {
+    refractPhoton.position.lerpVectors(refractA, refractB, d / refractLen1);
+  } else {
+    refractPhoton.position.lerpVectors(refractB, refractC, (d - refractLen1) / refractLen2);
+  }
+}
+
+/* ---------- 切伦科夫辐射（F） ---------- */
+const expCherenkov = new THREE.Group();
+expCherenkov.position.set(0, EXP_Y, 0);
+expCherenkov.visible = false;
+scene.add(expCherenkov);
+
+const cherenkovLabel = makeLabel('切伦科夫辐射 · 粒子速度超过介质中的光速', '#bff0ff', () => state.activeExp === 'cherenkov');
+cherenkovLabel.position.set(0, 9.2, 0);
+expCherenkov.add(cherenkovLabel);
+
+{
+  const slab = new THREE.Mesh(
+    new THREE.BoxGeometry(22, 10, 10),
+    new THREE.MeshBasicMaterial({
+      color: 0x4fa8ff, transparent: true, opacity: 0.05, depthWrite: false
+    })
+  );
+  expCherenkov.add(slab);
+  const edges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(22, 10, 10)),
+    new THREE.LineBasicMaterial({
+      color: 0x4fa8ff, transparent: true, opacity: 0.22, depthWrite: false
+    })
+  );
+  expCherenkov.add(edges);
+}
+
+const cherenkovParticle = glowDot(0x9fe8ff, 3.0);
+expCherenkov.add(cherenkovParticle);
+
+const cherenkovConeGeo = new THREE.ConeGeometry(3.4, 14, 28, 1, true);
+cherenkovConeGeo.translate(0, -7, 0);
+const cherenkovCone = new THREE.Mesh(
+  cherenkovConeGeo,
+  new THREE.MeshBasicMaterial({
+    color: 0x9f8bff, transparent: true, opacity: 0.09,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+  })
+);
+cherenkovCone.quaternion.setFromUnitVectors(UP, new THREE.Vector3(1, 0, 0));
+expCherenkov.add(cherenkovCone);
+
+const cherenkovRings = [];
+for (let i = 0; i < 7; i++) {
+  const m = new THREE.Mesh(
+    new THREE.TorusGeometry(1, 0.035, 6, 64),
+    new THREE.MeshBasicMaterial({
+      color: 0xb9a8ff, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  m.rotation.y = Math.PI / 2;
+  expCherenkov.add(m);
+  cherenkovRings.push({ m, life: i / 7 });
+}
+let cherenkovClock = 0;
+
+function updateCherenkov(dt) {
+  cherenkovClock += dt;
+  const T = 4.0;
+  const u = (cherenkovClock % T) / T;
+  const x = -9 + u * 18;
+  cherenkovParticle.position.set(x, 0, 0);
+  cherenkovCone.position.set(x, 0, 0);
+
+  cherenkovRings.forEach((r) => {
+    r.life += dt * 0.42;
+    if (r.life > 1) r.life -= 1;
+    const k = r.life;
+    const s = 0.5 + k * 7.0;
+    r.m.scale.setScalar(s);
+    r.m.position.set(x - 1.2 - k * 6.0, 0, 0);
+    r.m.material.opacity = Math.sin(Math.PI * k) * 0.35;
+  });
+}
+
+/* ---------- 实验切换 ---------- */
+const EXP_GROUPS = {
+  photo: expPhoto,
+  compton: expCompton,
+  pair: expPair,
+  transition: expTrans,
+  pressure: expPressure,
+  lensing: expLens,
+  refraction: expRefract,
+  cherenkov: expCherenkov
+};
+
+const EXP_DESC = {
+  photo: '光电效应 · 光子能量 hν 必须超过金属逸出功 W，才能打出电子',
+  compton: '康普顿散射 · 光子与电子碰撞后能量减少，散射光波长变长',
+  pair: '对产生 · 高能光子在原子核附近转化为正负电子对',
+  transition: '原子跃迁 · 电子从高能级落到低能级，释放一份能量恰好为 ΔE 的光子',
+  pressure: '光压 · 光子携带动量 p = h/λ，照射帆面产生微小推力',
+  lensing: '引力透镜 · 大质量天体弯曲时空，经过的光线发生偏折',
+  refraction: '折射 · 光进入介质后速度变慢，波长缩短、方向改变',
+  cherenkov: '切伦科夫辐射 · 带电粒子在介质中超过当地光速时发出锥形蓝光'
+};
+
+/* ---------- 档案数据 ---------- */
+const BODIES = [
+  {
+    id: 'photon', name: '光子', en: 'Photon', kind: '规范玻色子 · γ', color: '#9fe8ff',
+    desc: '光子是电磁相互作用的传递者，也是光的最小能量单元。它没有静止质量，永远以真空光速 c 前进；能量由 E = hν 决定，动量由 p = h/λ 给出。光同时具有波与粒子的双重性质：传播时表现为电磁波，与物质交换能量时表现为一份一份的量子。',
+    facts: [['静止质量', '0'], ['自旋', '1 ħ'], ['电荷', '0'], ['真空速度', 'c = 299 792 458 m/s'], ['能量', 'E = hν'], ['动量', 'p = h/λ'], ['寿命', '稳定'], ['传递', '电磁相互作用']]
+  },
+  {
+    id: 'efield', name: '电场', en: 'Electric field', kind: '电磁波分量 · E', color: '#6fe0ff',
+    desc: '电场描述光波对电荷的作用力方向。它始终垂直于传播方向，是电磁波中的横波分量。在真空中电场与磁场同相振荡，幅度满足 E = cB；两者相互激发，使电磁波能够不依赖介质在真空中持续传播。',
+    facts: [['方向', '垂直于传播方向'], ['与磁场', '相互垂直'], ['相位', '与 B 同相'], ['幅度关系', 'E = cB'], ['单位', 'V / m'], ['作用', '推动电荷'], ['可观测', '通过受力与加速电荷'], ['极化', '决定偏振方向']]
+  },
+  {
+    id: 'bfield', name: '磁场', en: 'Magnetic field', kind: '电磁波分量 · B', color: '#b48cff',
+    desc: '磁场是电磁波的另一半，同样垂直于传播方向，并与电场保持 90° 夹角。交变的电场产生磁场、交变的磁场又产生电场，这种自持的相互激发正是光可以在真空中传播的原因。磁场对运动电荷施加洛伦兹力。',
+    facts: [['方向', '垂直于 E 与 k'], ['与电场', '相互垂直'], ['相位', '与 E 同相'], ['幅度关系', 'B = E / c'], ['单位', 'T（特斯拉）'], ['作用', '作用于运动电荷'], ['关系', 'B = k̂ × E / c'], ['来源', '电流与变化电场']]
+  },
+  {
+    id: 'electron', name: '电子', en: 'Electron', kind: '第一代轻子 · e⁻', color: '#ffcf7a',
+    desc: '电子是带负电的基本粒子，电荷为 −1e，质量约 0.511 MeV/c²。光子与电子之间的相互作用构成了量子电动力学（QED）的核心：光电效应、康普顿散射与正负电子对产生，都是光子与电子交换能量的直接体现。',
+    facts: [['电荷', '−1 e'], ['质量', '0.511 MeV/c²'], ['自旋', '1 / 2 ħ'], ['代数', '第一代'], ['反粒子', '正电子 e⁺'], ['相互作用', '电磁、弱'], ['经典半径', '2.82 × 10⁻¹⁵ m'], ['稳定', '是']]
+  }
+];
+const bodyInfo = new Map(BODIES.map(b => [b.id, b]));
+
+/* ---------- 高亮环 ---------- */
+const highlight = new THREE.Mesh(
+  new THREE.RingGeometry(1, 1.16, 48),
+  new THREE.MeshBasicMaterial({
+    color: 0xffe6b0, transparent: true, opacity: 0,
+    side: THREE.DoubleSide, depthWrite: false
+  })
+);
+highlight.visible = false;
+scene.add(highlight);
+
+/* ---------- 面板 ---------- */
+const panel = document.getElementById('panel');
+const pUnit = document.getElementById('p-unit');
+const pName = document.getElementById('p-name');
+const pDot = document.getElementById('p-dot');
+const pDesc = document.getElementById('p-desc');
+const pFacts = document.getElementById('p-facts');
+
+function showPanel(id) {
+  const b = bodyInfo.get(id);
+  if (!b) return;
+  pUnit.textContent = b.kind + '  ·  ' + b.en;
+  pName.textContent = b.name;
+  pDot.style.background = b.color;
+  pDot.style.color = b.color;
+  pDesc.textContent = b.desc;
+  pFacts.innerHTML = '';
+  b.facts.forEach(f => {
+    const box = document.createElement('div');
+    const k = document.createElement('div'); k.className = 'fk'; k.textContent = f[0];
+    const v = document.createElement('strong'); v.className = 'fv'; v.textContent = f[1];
+    box.appendChild(k); box.appendChild(v);
+    pFacts.appendChild(box);
+  });
+  panel.classList.add('show');
+}
+function hidePanel() { panel.classList.remove('show'); }
+
+function selectBody(id, obj) {
+  selectedId = id;
+  selectedObj = obj || null;
+  showPanel(id);
+  enterFree();
+  followTarget = obj || (bodyMesh.get(id) ? bodyMesh.get(id).mesh : null);
+}
+function clearSelection() {
+  selectedId = null;
+  selectedObj = null;
+  followTarget = null;
+  hidePanel();
+}
+
+/* ---------- Raycaster ---------- */
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+function setMouse(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+}
+function isShown(obj) {
+  let o = obj;
+  while (o) { if (!o.visible) return false; o = o.parent; }
+  return true;
+}
+function pickBody() {
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(clickable, false);
+  const hit = hits.find(h => isShown(h.object));
+  return hit ? hit.object : null;
+}
+
+let downX = 0, downY = 0, moved = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  downX = e.clientX; downY = e.clientY; moved = 0;
+  if (state.mode === 'cruise') enterFree();
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  moved += Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
+  if (moved < 4) {
+    setMouse(e);
+    hoveredObj = pickBody();
+    hoveredId = hoveredObj ? hoveredObj.userData.bodyId : null;
+    renderer.domElement.style.cursor = hoveredId ? 'pointer' : 'grab';
+  }
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (moved < 6) {
+    setMouse(e);
+    const obj = pickBody();
+    if (obj) selectBody(obj.userData.bodyId, obj);
+    else clearSelection();
+  }
+});
+
+/* ---------- 视角切换 ---------- */
+const btnView = document.getElementById('btn-view');
+
+function kbd(text) {
+  const k = document.createElement('kbd');
+  k.textContent = text;
+  return k;
+}
+function setBtn(btn, label, key) {
+  btn.textContent = label;
+  btn.appendChild(kbd(key));
+}
+function enterFree() {
+  if (state.mode === 'free') return;
+  state.mode = 'free';
+  controls.target.copy(state.activeExp ? EXP_TARGET : ORIGIN);
+  controls.enabled = true;
+  setBtn(btnView, '巡航', 'V');
+}
+function enterCruise() {
+  if (state.mode === 'cruise') return;
+  state.mode = 'cruise';
+  controls.enabled = false;
+  followTarget = null;
+  t = 0;
+  setBtn(btnView, '自由视角', 'V');
+}
+function setMode(m) { m === 'free' ? enterFree() : enterCruise(); }
+
+/* ---------- 读数 ---------- */
+const roName = document.getElementById('ro-name');
+const roVal = document.getElementById('ro-val');
+const roSub = document.getElementById('ro-sub');
+const roFill = document.getElementById('ro-fill');
+let roTimer = null;
+
+function writeReadout() {
+  const b = BANDS[bandIndex];
+  roName.textContent = '光子 · γ';
+  roVal.textContent = 'E = ' + b.energy;
+
+  let sub;
+  if (state.activeExp) {
+    sub = EXP_DESC[state.activeExp];
+  } else if (state.polarizer) {
+    sub = '偏振片 · 马吕斯定律 I = I₀cos²θ · 当前透过率约 57%';
+  } else if (state.circular) {
+    sub = '圆偏振 · 电场矢量绕传播轴旋转，携带 ±ħ 角动量';
+  } else if (state.lightspeed) {
+    sub = '真空光速恒定 · c = 299 792 458 m/s，与参考系无关';
+  } else if (state.spectrum) {
+    sub = b.name + ' · 波长 ' + b.lambda + ' · 能量 ' + b.energy;
+  } else if (state.interference) {
+    sub = '双缝干涉 · 两条相干光路叠加，形成明暗相间的条纹';
+  } else {
+    sub = '电磁横波 · 电场与磁场相互垂直，同相振荡并向前传播';
+  }
+  roSub.textContent = sub;
+  roFill.style.width = ((bandIndex + 1) / BANDS.length * 100) + '%';
+}
+
+function flashReadout(text) {
+  clearTimeout(roTimer);
+  roSub.textContent = text;
+  roTimer = setTimeout(writeReadout, 2600);
+}
+
+/* ---------- 按钮 ---------- */
+const $ = id => document.getElementById(id);
+const btnPause = $('btn-pause');
+const btnSpeed = $('btn-speed');
+const btnReset = $('btn-reset');
+const btnLabels = $('btn-labels');
+const btnInfo = $('btn-info');
+const btnBg = $('btn-bg');
+const btnZoom = $('btn-zoom');
+const btnWave = $('btn-wave');
+const btnEfield = $('btn-efield');
+const btnBfield = $('btn-bfield');
+const btnCircular = $('btn-circular');
+const btnHelicity = $('btn-helicity');
+const btnRuler = $('btn-ruler');
+const btnPhase = $('btn-phase');
+const btnSpectrum = $('btn-spectrum');
+const btnInterference = $('btn-interference');
+const btnPolarizer = $('btn-polarizer');
+const btnPhoto = $('btn-photo');
+const btnCompton = $('btn-compton');
+const btnPair = $('btn-pair');
+const btnTransition = $('btn-transition');
+const btnPressure = $('btn-pressure');
+const btnLensing = $('btn-lensing');
+const btnRefraction = $('btn-refraction');
+const btnCherenkov = $('btn-cherenkov');
+const btnLightspeed = $('btn-lightspeed');
+
+const EXP_BTN = {
+  photo: btnPhoto,
+  compton: btnCompton,
+  pair: btnPair,
+  transition: btnTransition,
+  pressure: btnPressure,
+  lensing: btnLensing,
+  refraction: btnRefraction,
+  cherenkov: btnCherenkov
+};
+
+/* ---------- 波段应用 ---------- */
+function applyBand() {
+  const b = BANDS[bandIndex];
+  lambda = b.wave;
+  photonCore.material.color.setHex(b.hex);
+  photonCore.material.emissive.setHex(b.hex);
+  photonGlow.material.color.setHex(b.hex);
+  photonRing.material.color.setHex(b.hex);
+  photonHalo.material.color.setHex(b.hex);
+  setRulerGeometry();
+  rulerLabel.userData.setText('λ ' + b.lambda, b.tHex);
+  $('chart-foot').textContent =
+    'λ ' + b.lambda + ' · E ' + b.energy + ' · h = 6.626×10⁻³⁴ J·s';
+  if (state.spectrum) drawChart();
+  writeReadout();
+}
+
+function cycleBand(dir) {
+  bandIndex = (bandIndex + dir + BANDS.length) % BANDS.length;
+  applyBand();
+  flashReadout('已切换到 ' + BANDS[bandIndex].name + ' · ' + BANDS[bandIndex].energy);
+}
+
+/* ---------- 随机位置 ---------- */
+function randomPointInSphere(rMin, rMax) {
+  const u = Math.random(), v = Math.random();
+  const th = TAU * u, ph = Math.acos(2 * v - 1);
+  const r = rMin + Math.random() * (rMax - rMin);
+  return new THREE.Vector3(
+    r * Math.sin(ph) * Math.cos(th),
+    r * Math.cos(ph) * 0.8,
+    r * Math.sin(ph) * Math.sin(th)
+  );
+}
+
+/* ---------- 镜头推进 ---------- */
+function doZoom() {
+  enterFree();
+  const dists = [120, 64, 32, 15];
+  zoomStep = (zoomStep + 1) % dists.length;
+  const d = dists[zoomStep];
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  camera.position.copy(controls.target).addScaledVector(dir, d);
+  controls.update();
+  flashReadout('镜头距离 ' + d + ' 单位 · 场景为概念化尺度');
+}
+
+/* ---------- 总览档案 ---------- */
+function toggleOverview() {
+  if (panel.classList.contains('show') && !selectedId) {
+    hidePanel();
+    return;
+  }
+  clearSelection();
+  showPanel('photon');
+}
+
+/* ---------- 实验切换 ---------- */
+const EXP_CAM = {
+  photo: [24, 10, 30],
+  compton: [0, 9, 40],
+  pair: [8, 10, 38],
+  transition: [0, 8, 38],
+  pressure: [22, 9, 32],
+  lensing: [0, 10, 40],
+  refraction: [0, 9, 40],
+  cherenkov: [20, 11, 34]
+};
+
+function focusExp(id) {
+  enterFree();
+  controls.target.copy(EXP_TARGET);
+  const cam = EXP_CAM[id] || [0, 10, 40];
+  camera.position.set(cam[0], EXP_Y + cam[1], cam[2]);
+  controls.update();
+}
+
+function activateExp(id) {
+  const btn = EXP_BTN[id];
+  if (state.activeExp === id) {
+    EXP_GROUPS[id].visible = false;
+    state.activeExp = null;
+    btn.classList.remove('on');
+    writeReadout();
+    flashReadout('实验已收起');
+    return;
+  }
+  if (state.activeExp) {
+    EXP_GROUPS[state.activeExp].visible = false;
+    EXP_BTN[state.activeExp].classList.remove('on');
+  }
+  if (state.interference) {
+    state.interference = false;
+    btnInterference.classList.remove('on');
+    expInterference.visible = false;
+  }
+  state.activeExp = id;
+  EXP_GROUPS[id].visible = true;
+  btn.classList.add('on');
+  focusExp(id);
+  writeReadout();
+  flashReadout(EXP_DESC[id]);
+}
+
+/* ---------- 波谱曲线 ---------- */
+const chartBox = $('chart');
+const chartCanvas = $('chart-canvas');
+const chartCtx = chartCanvas.getContext('2d');
+let chartW = 292, chartH = 148;
+let chartAcc = 0;
+
+function sizeChart() {
+  const dpr = Math.min(window.devicePixelRatio, 2);
+  chartW = chartCanvas.clientWidth || 292;
+  chartH = chartCanvas.clientHeight || 148;
+  chartCanvas.width = Math.round(chartW * dpr);
+  chartCanvas.height = Math.round(chartH * dpr);
+  chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawChart();
+}
+
+function drawChart() {
+  const x = chartCtx;
+  x.clearRect(0, 0, chartW, chartH);
+  x.textAlign = 'center';
+
+  const L = 8, R = 8;
+  const pw = chartW - L - R;
+  const n = BANDS.length;
+  const bw = pw / n;
+
+  /* 频段色条 */
+  for (let i = 0; i < n; i++) {
+    const b = BANDS[i];
+    const bx = L + i * bw;
+    const col = '#' + b.hex.toString(16).padStart(6, '0');
+    x.globalAlpha = i === bandIndex ? 0.95 : 0.32;
+    x.fillStyle = col;
+    x.fillRect(bx + 1, 24, bw - 2, 38);
+
+    if (i === bandIndex) {
+      x.globalAlpha = 0.18;
+      x.fillRect(bx + 1, 18, bw - 2, 50);
+      x.globalAlpha = 1;
+      x.strokeStyle = col;
+      x.lineWidth = 1.2;
+      x.strokeRect(bx + 1.5, 24.5, bw - 3, 37);
+    }
+    x.globalAlpha = 1;
+
+    x.fillStyle = i === bandIndex ? '#eaf7ff' : 'rgba(150,190,215,0.66)';
+    x.font = (i === bandIndex ? 'bold ' : '') + '8.5px "Microsoft YaHei",sans-serif';
+    x.fillText(b.short, bx + bw / 2, 76);
+  }
+
+  /* 指示三角 */
+  const mx = L + bandIndex * bw + bw / 2;
+  x.fillStyle = '#eaf7ff';
+  x.beginPath();
+  x.moveTo(mx, 20);
+  x.lineTo(mx - 5, 12);
+  x.lineTo(mx + 5, 12);
+  x.closePath();
+  x.fill();
+
+  /* 轴说明 */
+  x.textAlign = 'left';
+  x.fillStyle = 'rgba(140,190,220,0.7)';
+  x.font = '9px "Microsoft YaHei",sans-serif';
+  x.fillText('← 波长变长 · 能量变低', L, chartH - 40);
+  x.textAlign = 'right';
+  x.fillText('波长变短 · 能量变高 →', L + pw, chartH - 40);
+
+  /* 当前波段信息 */
+  const b = BANDS[bandIndex];
+  x.textAlign = 'left';
+  x.fillStyle = '#9fe8ff';
+  x.font = 'bold 10px "Microsoft YaHei",sans-serif';
+  x.fillText(b.name + '  ' + b.lambda + '  ·  ' + b.energy, L, chartH - 18);
+  x.textAlign = 'center';
+}
+
+/* ---------- 相机巡航 ---------- */
+const pathPoints = [
+  new THREE.Vector3(0, 22, 44),
+  new THREE.Vector3(34, 15, 30),
+  new THREE.Vector3(35, -12, 27),
+  new THREE.Vector3(-2, -23, 38),
+  new THREE.Vector3(-34, 11, 28),
+  new THREE.Vector3(-14, 26, 22)
+];
+const posCurve = new THREE.CatmullRomCurve3(pathPoints, true, 'catmullrom', 0.5);
+const LOOP_SECONDS = 64;
+const _v = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
+
+camera.position.copy(posCurve.getPointAt(0));
+camera.lookAt(ORIGIN);
+
+/* ---------- 按钮事件 ---------- */
+btnPause.addEventListener('click', () => {
+  state.paused = !state.paused;
+  setBtn(btnPause, state.paused ? '播放' : '暂停', '␣');
+  btnPause.classList.toggle('on', state.paused);
+});
+
+btnSpeed.addEventListener('click', () => {
+  state.speed = state.speed === 1 ? 2 : state.speed === 2 ? 4 : 1;
+  setBtn(btnSpeed, '速度 ×' + state.speed, 'S');
+});
+
+btnView.addEventListener('click', () => {
+  setMode(state.mode === 'cruise' ? 'free' : 'cruise');
+});
+
+btnReset.addEventListener('click', () => {
+  clearSelection();
+  zoomStep = 0;
+  if (state.activeExp) {
+    EXP_GROUPS[state.activeExp].visible = false;
+    EXP_BTN[state.activeExp].classList.remove('on');
+    state.activeExp = null;
+  }
+  if (state.interference) {
+    state.interference = false;
+    btnInterference.classList.remove('on');
+    expInterference.visible = false;
+  }
+  writeReadout();
+  enterCruise();
+});
+
+btnLabels.addEventListener('click', () => {
+  state.labels = !state.labels;
+  btnLabels.classList.toggle('on', state.labels);
+});
+
+btnInfo.addEventListener('click', toggleOverview);
+
+btnBg.addEventListener('click', () => {
+  state.bg = !state.bg;
+  stars.visible = state.bg;
+  btnBg.classList.toggle('on', state.bg);
+});
+
+btnZoom.addEventListener('click', doZoom);
+
+btnWave.addEventListener('click', () => {
+  state.wave = !state.wave;
+  btnWave.classList.toggle('on', state.wave);
+  flashReadout(state.wave ? '波包已显示 · 电磁场随光子一同传播' : '波包已隐藏 · 只保留光子的能量量子');
+});
+
+btnEfield.addEventListener('click', () => {
+  state.efield = !state.efield;
+  btnEfield.classList.toggle('on', state.efield);
+});
+
+btnBfield.addEventListener('click', () => {
+  state.bfield = !state.bfield;
+  btnBfield.classList.toggle('on', state.bfield);
+});
+
+btnCircular.addEventListener('click', () => {
+  state.circular = !state.circular;
+  btnCircular.classList.toggle('on', state.circular);
+  refreshHelicityLabel();
+  writeReadout();
+  flashReadout(state.circular
+    ? '圆偏振 · 电场矢量绕传播轴旋转，光子携带角动量 ±ħ'
+    : '线偏振 · 电场始终在固定平面内振动');
+});
+
+btnHelicity.addEventListener('click', () => {
+  state.helicity = !state.helicity;
+  btnHelicity.classList.toggle('on', state.helicity);
+  if (state.helicity) flashReadout('螺旋度 · 自旋在动量方向上的投影只能取 ±1 ħ');
+});
+
+btnRuler.addEventListener('click', () => {
+  state.ruler = !state.ruler;
+  btnRuler.classList.toggle('on', state.ruler);
+});
+
+btnPhase.addEventListener('click', () => {
+  state.phase = !state.phase;
+  btnPhase.classList.toggle('on', state.phase);
+  if (state.phase) flashReadout('相位 · 每前进一个波长，相位改变 2π');
+});
+
+btnSpectrum.addEventListener('click', () => {
+  state.spectrum = !state.spectrum;
+  btnSpectrum.classList.toggle('on', state.spectrum);
+  chartBox.classList.toggle('show', state.spectrum);
+  if (state.spectrum) {
+    sizeChart();
+    writeReadout();
+  }
+});
+
+btnInterference.addEventListener('click', () => {
+  state.interference = !state.interference;
+  btnInterference.classList.toggle('on', state.interference);
+  if (state.interference && state.activeExp) {
+    EXP_GROUPS[state.activeExp].visible = false;
+    EXP_BTN[state.activeExp].classList.remove('on');
+    state.activeExp = null;
+  }
+  expInterference.visible = state.interference;
+  if (state.interference) {
+    enterFree();
+    controls.target.copy(EXP_TARGET);
+    camera.position.set(22, EXP_Y + 9, 30);
+    controls.update();
+  }
+  writeReadout();
+  flashReadout(state.interference
+    ? '双缝干涉 · 光程差为整数倍波长处相长，半整数倍处相消'
+    : '干涉实验已收起');
+});
+
+btnPolarizer.addEventListener('click', () => {
+  state.polarizer = !state.polarizer;
+  btnPolarizer.classList.toggle('on', state.polarizer);
+  filterGroup.visible = state.polarizer;
+  writeReadout();
+  flashReadout(state.polarizer
+    ? '偏振片 · 只有沿透光轴的电场分量能够通过，I = I₀cos²θ'
+    : '偏振片已移开 · 光恢复为原始偏振状态');
+});
+
+btnPhoto.addEventListener('click', () => activateExp('photo'));
+btnCompton.addEventListener('click', () => activateExp('compton'));
+btnPair.addEventListener('click', () => activateExp('pair'));
+btnTransition.addEventListener('click', () => activateExp('transition'));
+btnPressure.addEventListener('click', () => activateExp('pressure'));
+btnLensing.addEventListener('click', () => activateExp('lensing'));
+btnRefraction.addEventListener('click', () => activateExp('refraction'));
+btnCherenkov.addEventListener('click', () => activateExp('cherenkov'));
+
+btnLightspeed.addEventListener('click', () => {
+  state.lightspeed = !state.lightspeed;
+  btnLightspeed.classList.toggle('on', state.lightspeed);
+  lightGroup.visible = state.lightspeed;
+  writeReadout();
+  flashReadout(state.lightspeed
+    ? '光速 · 无论观察者如何运动，真空中的光速始终是 c'
+    : '光速光锥已隐藏');
+});
+
+$('band-prev').addEventListener('click', () => cycleBand(-1));
+$('band-next').addEventListener('click', () => cycleBand(1));
+$('panel-close').addEventListener('click', clearSelection);
+
+/* ---------- 键盘 ---------- */
+const KEYMAP = {
+  Space: btnPause,
+  KeyS: btnSpeed,
+  KeyV: btnView,
+  KeyR: btnReset,
+  KeyL: btnLabels,
+  KeyI: btnInfo,
+  KeyB: btnBg,
+  KeyZ: btnZoom,
+  KeyQ: btnWave,
+  KeyE: btnEfield,
+  KeyG: btnBfield,
+  KeyT: btnCircular,
+  KeyD: btnHelicity,
+  KeyC: btnRuler,
+  KeyA: btnPhase,
+  KeyX: btnSpectrum,
+  KeyU: btnInterference,
+  KeyK: btnPolarizer,
+  KeyH: btnPhoto,
+  KeyW: btnCompton,
+  KeyJ: btnPair,
+  KeyY: btnTransition,
+  KeyP: btnPressure,
+  KeyN: btnLensing,
+  KeyM: btnRefraction,
+  KeyF: btnCherenkov,
+  KeyO: btnLightspeed
+};
+
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Escape') { clearSelection(); return; }
+  const b = KEYMAP[e.code];
+  if (b) {
+    e.preventDefault();
+    b.click();
+  }
+});
+
+/* ---------- 逐帧更新 ---------- */
+function updateWave(dt) {
+  waveTime += dt;
+  const k = TAU / lambda;
+  const v = OMEGA / k;
+  packetX = (packetX + v * dt) % SPAN;
+  polMix += ((state.circular ? 1 : 0) - polMix) * Math.min(1, dt * 2.6);
+
+  const ea = eLine.arr, ba = bLine.arr;
+  for (let i = 0; i <= WAVE_N; i++) {
+    const x = X0 + (i / WAVE_N) * SPAN;
+    const f = fieldAt(x);
+    ea[i * 3] = x; ea[i * 3 + 1] = f.y; ea[i * 3 + 2] = f.z;
+    ba[i * 3] = x; ba[i * 3 + 1] = -f.z; ba[i * 3 + 2] = f.y;
+  }
+  eLine.geo.attributes.position.needsUpdate = true;
+  bLine.geo.attributes.position.needsUpdate = true;
+
+  const ca = eComb.arr, cb = bComb.arr;
+  for (let j = 0; j < COMB_N; j++) {
+    const x = X0 + (j + 0.5) * SPAN / COMB_N;
+    const f = fieldAt(x);
+    ca[j * 6] = x; ca[j * 6 + 1] = 0; ca[j * 6 + 2] = 0;
+    ca[j * 6 + 3] = x; ca[j * 6 + 4] = f.y; ca[j * 6 + 5] = f.z;
+    cb[j * 6] = x; cb[j * 6 + 1] = 0; cb[j * 6 + 2] = 0;
+    cb[j * 6 + 3] = x; cb[j * 6 + 4] = -f.z; cb[j * 6 + 5] = f.y;
+  }
+  eComb.geo.attributes.position.needsUpdate = true;
+  bComb.geo.attributes.position.needsUpdate = true;
+
+  const c = worldPacketX();
+  photonGroup.position.x = c;
+  photonRing.material.rotation += dt * 1.5;
+
+  const fc = fieldAt(c);
+  eMarker.position.set(c, fc.y, fc.z);
+  bMarker.position.set(c, -fc.z, fc.y);
+
+  rulerGroup.position.x = c;
+  helicityGroup.position.x = c;
+  eLabel.position.set(c - 1.5, 9.2, 0);
+  bLabel.position.set(c - 1.5, 0, 9.2);
+  helicityRing.rotation.x += dt * 2.2;
+  helicityRing2.rotation.x -= dt * 3.1;
+  const hAng = waveTime * 2.4;
+  helicityDot.position.set(0, Math.cos(hAng) * 2.6, Math.sin(hAng) * 2.6);
+
+  /* 相位标记 */
+  phaseDots.forEach((sp, i) => {
+    let x = c + (i - 4) * lambda / 2;
+    x = ((x + SPAN / 2) % SPAN + SPAN) % SPAN - SPAN / 2;
+    const f = fieldAt(x);
+    sp.position.set(x, f.y, f.z);
+  });
+
+  /* 可见性 */
+  const showWave = state.wave;
+  const dim = state.activeExp ? 0.22 : 1;
+  eLine.mat.opacity = 0.92 * dim;
+  bLine.mat.opacity = 0.88 * dim;
+  eComb.mat.opacity = 0.30 * dim;
+  bComb.mat.opacity = 0.26 * dim;
+  photonHalo.material.opacity = state.activeExp ? 0.03 : 0.10;
+  eLine.line.visible = showWave && state.efield;
+  bLine.line.visible = showWave && state.bfield;
+  eComb.seg.visible = showWave && state.efield;
+  bComb.seg.visible = showWave && state.bfield;
+  eMarker.visible = showWave && state.efield;
+  bMarker.visible = showWave && state.bfield;
+  rulerGroup.visible = showWave && state.ruler;
+  phaseLabel.visible = state.phase;
+  phaseDots.forEach(sp => { sp.visible = state.phase && showWave; });
+  helicityGroup.visible = state.helicity;
+}
+
+function updateLightCone(dt) {
+  if (!state.lightspeed) return;
+  lightShells.forEach((m) => {
+    m.userData.phase = (m.userData.phase + dt * 0.14) % 1;
+    const k = m.userData.phase;
+    const s = 2 + k * 46;
+    m.scale.setScalar(s);
+    m.material.opacity = (1 - k) * 0.06;
+  });
+}
+
+function updateInterference(dt) {
+  if (!state.interference) return;
+  interferenceRings.forEach((r) => {
+    r.m.userData.life += dt * 0.55;
+    if (r.m.userData.life > r.m.userData.max) r.m.userData.life = 0;
+    const k = r.m.userData.life / r.m.userData.max;
+    const s = 0.4 + k * 11;
+    r.m.scale.set(s, s, s);
+    r.m.material.opacity = Math.sin(Math.PI * k) * 0.28;
+  });
+}
+
+function updateExp(dt) {
+  const id = state.activeExp;
+  if (id === 'photo') updatePhoto(dt);
+  else if (id === 'compton') updateCompton(dt);
+  else if (id === 'pair') updatePair(dt);
+  else if (id === 'transition') updateTransition(dt);
+  else if (id === 'pressure') updatePressure(dt);
+  else if (id === 'lensing') updateLensing(dt);
+  else if (id === 'refraction') updateRefraction(dt);
+  else if (id === 'cherenkov') updateCherenkov(dt);
+}
+
+function updateEffects(dt) {
+  stars.rotation.y += dt * 0.004;
+}
+
+function updateHighlight() {
+  const obj = selectedObj || hoveredObj;
+  if (!obj) { highlight.visible = false; return; }
+  obj.getWorldPosition(_v);
+  highlight.position.copy(_v);
+  highlight.lookAt(camera.position);
+  const b = bodyMesh.get(obj.userData.bodyId);
+  const r = b ? b.radius : 1;
+  const sc = Math.max(r * 2.2, 0.16);
+  highlight.scale.set(sc, sc, sc);
+  highlight.material.opacity = selectedObj ? 0.8 : 0.4;
+  highlight.visible = true;
+}
+
+/* ---------- 主循环 ---------- */
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const eff = state.paused ? 0 : dt * state.speed;
+  if (!state.paused) time += dt * state.speed;
+
+  updateWave(eff);
+  updateLightCone(eff);
+  updateInterference(eff);
+  updateExp(eff);
+  updateEffects(dt);
+
+  if (state.mode === 'cruise') {
+    t = (t + eff / LOOP_SECONDS) % 1;
+    camera.position.copy(posCurve.getPointAt(t));
+    camera.lookAt(ORIGIN);
+  } else {
+    if (followTarget) {
+      followTarget.getWorldPosition(_v3);
+      controls.target.lerp(_v3, 0.08);
+    } else {
+      controls.target.lerp(state.activeExp ? EXP_TARGET : ORIGIN, 0.05);
+    }
+    controls.update();
+  }
+
+  allLabels.forEach(l => {
+    l.getWorldPosition(_v3);
+    const d = _v3.distanceTo(camera.position);
+    const need = l.userData.need ? l.userData.need() : true;
+    l.visible = state.labels && need && d > 2.4;
+    const s = THREE.MathUtils.clamp(d * 0.015, 0.3, 3.0);
+    l.scale.set(l.userData.aspect * s, s, 1);
+  });
+
+  updateHighlight();
+
+  if (state.spectrum) {
+    chartAcc += dt;
+    if (chartAcc > 0.09) {
+      chartAcc = 0;
+      drawChart();
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+/* ---------- 启动 ---------- */
+applyBand();
+stars.visible = state.bg;
+refreshHelicityLabel();
+writeReadout();
+sizeChart();
+animate();
+
+setTimeout(() => {
+  const ld = document.getElementById('loader');
+  if (ld) ld.classList.add('hide');
+}, 400);
+</script>
+</body>
+</html>

@@ -1,0 +1,2123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>细菌 3D · 一微米里的完整生命</title>
+<link rel="icon" href="data:," />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; color: #d9f6f0; }
+  canvas { display: block; }
+
+  :root {
+    --cyan: #5ff0d0;
+    --soft: #9fd8d8;
+    --line: rgba(95, 240, 208, .22);
+  }
+
+  /* 电影感暗角 */
+  .vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(ellipse at center,
+      rgba(0,0,0,0) 44%,
+      rgba(2,10,18,0.46) 78%,
+      rgba(0,0,0,0.92) 100%);
+  }
+
+  /* 顶部文字 */
+  .hud { position: fixed; z-index: 6; pointer-events: none; text-shadow: 0 2px 16px rgba(0,0,0,.95); }
+  .hud.tl { top: 22px; left: 28px; }
+  .hud.tr { top: 24px; right: 28px; text-align: right; }
+  .hud h1 { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #eefffb; }
+  .hud .sub { margin-top: 6px; font-size: 12.5px; letter-spacing: .7px; opacity: .80; color: #a8d8d8; }
+  .hud .hint { font-size: 11px; letter-spacing: .45px; opacity: .58; line-height: 1.72; color: #8fb8c4; }
+
+  /* 结构图例 */
+  .charges { margin-top: 10px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; letter-spacing: .1em; color: #9fd8d8; }
+  .charges span { display: inline-flex; align-items: center; gap: 6px; }
+  .charges i {
+    width: 7px; height: 7px; border-radius: 50%; display: inline-block;
+    box-shadow: 0 0 10px currentColor;
+  }
+
+  /* 顶部中央读数 */
+  .readout {
+    position: fixed; top: 24px; left: 50%; z-index: 8;
+    transform: translate(-50%, -12px) scale(.96);
+    min-width: 300px; padding: 10px 18px 11px;
+    border: 1px solid rgba(95,240,210,.38);
+    border-radius: 14px;
+    background: rgba(6,20,26,.78);
+    color: #cff6ee; font-size: 11px; letter-spacing: .1em;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 0 34px rgba(70,255,214,.18);
+    opacity: 0; pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .readout.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .readout .ro-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .readout .ro-name { font-size: 13px; font-weight: 600; color: #eafffb; letter-spacing: .05em; }
+  .readout .ro-val { font-size: 12px; color: #9ff6e0; letter-spacing: .04em; }
+  .readout .ro-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #7fffd8;
+    box-shadow: 0 0 12px #5ff0d0; display: inline-block; margin-right: 8px;
+    animation: roPulse .95s ease-in-out infinite alternate;
+  }
+  @keyframes roPulse { from { opacity: .35; transform: scale(.8); } to { opacity: 1; transform: scale(1.3); } }
+  .readout .ro-sub { margin-top: 7px; font-size: 10.5px; letter-spacing: .06em; color: #86c4bc; }
+  .readout .ro-track { margin-top: 8px; height: 2px; border-radius: 2px; background: rgba(120,255,225,.16); overflow: hidden; }
+  .readout .ro-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #24b48c, #9fffe4); transition: width .4s ease; }
+
+  /* 左下角控制台：27 个操作键，9 列 x 3 行 */
+  .controls {
+    position: fixed; left: 22px; bottom: 20px; z-index: 30;
+    display: grid; grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 6px; width: min(690px, calc(100vw - 410px));
+  }
+  button.ctl {
+    appearance: none; padding: 7px 2px 6px; border-radius: 9px;
+    border: 1px solid rgba(90,230,200,.22);
+    background: rgba(6,22,24,.74);
+    color: #cff2e8; font-size: 10px; letter-spacing: .02em;
+    cursor: pointer; backdrop-filter: blur(10px);
+    transition: all .22s ease; font-family: inherit;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    white-space: nowrap;
+  }
+  button.ctl:hover {
+    border-color: rgba(120,255,225,.62);
+    background: rgba(14,66,60,.92);
+    box-shadow: 0 0 20px rgba(70,230,200,.24);
+  }
+  button.ctl.on {
+    border-color: rgba(150,255,230,.72);
+    background: rgba(24,118,98,.55);
+    color: #f0fffb;
+  }
+  button.ctl kbd {
+    padding: 0 5px; border-radius: 4px;
+    border: 1px solid rgba(130,245,215,.24);
+    background: rgba(170,255,235,.06);
+    font-size: 8.5px; letter-spacing: 0; color: #8fd8c8;
+    font-family: inherit; line-height: 1.3;
+  }
+  button.ctl.on kbd { color: #c8fff2; border-color: rgba(150,255,225,.42); }
+
+  /* 右下角档案面板 */
+  .panel {
+    position: fixed; right: 22px; bottom: 20px; z-index: 30;
+    width: 356px; max-width: calc(100vw - 52px);
+    max-height: calc(100vh - 60px); overflow-y: auto;
+    padding: 18px 22px 20px;
+    border: 1px solid rgba(100,255,215,.24);
+    border-radius: 16px;
+    background: linear-gradient(160deg, rgba(6,26,26,.95), rgba(2,10,12,.92));
+    backdrop-filter: blur(14px);
+    box-shadow: 0 22px 60px rgba(0,0,0,.62);
+    opacity: 0; transform: translateY(18px); pointer-events: none;
+    transition: opacity .4s ease, transform .45s cubic-bezier(.2,.8,.2,1);
+  }
+  .panel.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  .panel .eyebrow { font-size: 10px; letter-spacing: .24em; color: #6fc4b8; text-transform: uppercase; }
+  .panel h2 { margin-top: 8px; font-size: 20px; font-weight: 600; letter-spacing: .05em; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 12px currentColor; flex: none; }
+  .panel p { margin-top: 11px; font-size: 12.5px; line-height: 1.78; color: #d2f0ea; }
+  .panel .close {
+    position: absolute; top: 10px; right: 12px; cursor: pointer;
+    width: 22px; height: 22px; line-height: 22px; text-align: center;
+    color: #6fc4b8; font-size: 16px; border-radius: 50%; transition: all .2s ease;
+  }
+  .panel .close:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .facts {
+    margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px;
+    padding-top: 12px; border-top: 1px solid rgba(100,255,215,.16);
+  }
+  .facts .fk { font-size: 10px; letter-spacing: .1em; color: #6fc4b8; }
+  .facts .fv { display: block; margin-top: 4px; font-size: 12px; font-weight: 500; color: #eefffb; }
+
+  /* 生长曲线浮层 */
+  .chart {
+    position: fixed; right: 22px; top: 150px; z-index: 26;
+    width: 306px; padding: 12px 14px 10px;
+    border: 1px solid rgba(100,255,215,.24);
+    border-radius: 14px;
+    background: rgba(5,20,22,.86);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 18px 46px rgba(0,0,0,.5);
+    opacity: 0; transform: translateX(14px); pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .chart.show { opacity: 1; transform: translateX(0); }
+  .chart .ct { font-size: 10px; letter-spacing: .2em; color: #6fc4b8; text-transform: uppercase; }
+  .chart canvas { display: block; width: 100%; height: 150px; margin-top: 6px; }
+  .chart .cf { margin-top: 4px; font-size: 10px; letter-spacing: .04em; color: #8fb8bc; line-height: 1.6; }
+
+  .loader {
+    position: fixed; inset: 0; z-index: 20; display: flex;
+    align-items: center; justify-content: center;
+    background: #000; color: #8fe8d0; font-size: 15px; letter-spacing: 4px;
+    transition: opacity .8s ease;
+  }
+  .loader.hide { opacity: 0; pointer-events: none; }
+
+  @media (max-width: 1240px) {
+    .hud.tr { display: none; }
+    .readout {
+      left: auto; right: 24px;
+      transform: translateY(-12px) scale(.96);
+      min-width: 250px; max-width: 330px;
+    }
+    .readout.show { transform: translateY(0) scale(1); }
+  }
+  @media (max-width: 1140px) {
+    .controls { grid-template-columns: repeat(5, minmax(0,1fr)); width: calc(100vw - 410px); }
+  }
+  @media (max-width: 900px) {
+    .controls { width: calc(100vw - 44px); grid-template-columns: repeat(5, minmax(0,1fr)); bottom: 12px; left: 12px; }
+    .panel { left: 12px; right: 12px; bottom: 12px; width: auto; }
+    .chart { display: none; }
+    .readout { top: 82px; min-width: 250px; }
+    .hud.tl h1 { font-size: 18px; }
+    .hud.tl .sub:nth-child(3) { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="vignette"></div>
+
+<div class="hud tl">
+  <h1>细菌 · 一微米里的完整生命</h1>
+  <div class="sub">BACTERIUM · 大肠杆菌 E. coli · 革兰氏阴性 · 杆状 ≈ 2 μm × 0.5 μm</div>
+  <div class="sub" style="opacity:.45">※ 场景按 1 单位 ≈ 0.09 μm 示意；各层膜厚与分子比例为概念化放大</div>
+  <div class="charges">
+    <span style="color:#9fffe0"><i></i>荚膜</span>
+    <span style="color:#5fe8d8"><i></i>外膜</span>
+    <span style="color:#7fe0b0"><i></i>肽聚糖</span>
+    <span style="color:#6fd0ff"><i></i>细胞膜</span>
+  </div>
+</div>
+
+<div class="hud tr">
+  <div class="hint">拖拽旋转 · 滚轮缩放 · 点击结构查看档案</div>
+  <div class="hint" style="opacity:.45">␣ 暂停 · S 速度 · V 视角 · R 重置 · L 标签 · I 档案 · B 背景 · Z 镜头</div>
+  <div class="hint" style="opacity:.45">Q 荚膜 · E 细胞壁 · G 细胞膜 · C 拟核 · T 质粒 · A 核糖体 · X 鞭毛 · U 菌毛</div>
+  <div class="hint" style="opacity:.45">K 横截面 · D 生长曲线 · W 二分裂 · H DNA复制 · J 转录 · P 抗生素</div>
+  <div class="hint" style="opacity:.45">N 革兰氏染色 · M 芽孢 · Y 趋化 · F 群体感应 · O 生物膜 · Esc 关闭面板</div>
+</div>
+
+<div class="readout show" id="readout">
+  <div class="ro-row">
+    <span class="ro-name"><span class="ro-dot"></span><span id="ro-name">大肠杆菌 · E. coli</span></span>
+    <span class="ro-val" id="ro-val">革兰氏阴性</span>
+  </div>
+  <div class="ro-sub" id="ro-sub">三层包膜包裹细胞质，环状 DNA 盘绕成拟核，鞭毛驱动游动</div>
+  <div class="ro-track"><div class="ro-fill" id="ro-fill"></div></div>
+</div>
+
+<div class="controls" id="controls">
+  <button class="ctl" id="btn-pause">暂停<kbd>␣</kbd></button>
+  <button class="ctl" id="btn-speed">速度 ×1<kbd>S</kbd></button>
+  <button class="ctl" id="btn-view">视角<kbd>V</kbd></button>
+  <button class="ctl" id="btn-reset">重置<kbd>R</kbd></button>
+  <button class="ctl on" id="btn-labels">标签<kbd>L</kbd></button>
+  <button class="ctl" id="btn-info">档案<kbd>I</kbd></button>
+  <button class="ctl on" id="btn-bg">背景<kbd>B</kbd></button>
+  <button class="ctl" id="btn-zoom">镜头<kbd>Z</kbd></button>
+  <button class="ctl on" id="btn-capsule">荚膜<kbd>Q</kbd></button>
+
+  <button class="ctl on" id="btn-wall">细胞壁<kbd>E</kbd></button>
+  <button class="ctl on" id="btn-membrane">细胞膜<kbd>G</kbd></button>
+  <button class="ctl on" id="btn-nucleoid">拟核<kbd>C</kbd></button>
+  <button class="ctl on" id="btn-plasmid">质粒<kbd>T</kbd></button>
+  <button class="ctl on" id="btn-ribosome">核糖体<kbd>A</kbd></button>
+  <button class="ctl on" id="btn-flagella">鞭毛<kbd>X</kbd></button>
+  <button class="ctl on" id="btn-pili">菌毛<kbd>U</kbd></button>
+  <button class="ctl" id="btn-growth">生长曲线<kbd>D</kbd></button>
+  <button class="ctl" id="btn-section">横截面<kbd>K</kbd></button>
+
+  <button class="ctl" id="btn-fission">二分裂<kbd>W</kbd></button>
+  <button class="ctl" id="btn-replicate">DNA复制<kbd>H</kbd></button>
+  <button class="ctl" id="btn-transcribe">转录<kbd>J</kbd></button>
+  <button class="ctl" id="btn-antibiotic">抗生素<kbd>P</kbd></button>
+  <button class="ctl" id="btn-gram">革兰氏染色<kbd>N</kbd></button>
+  <button class="ctl" id="btn-spore">芽孢<kbd>M</kbd></button>
+  <button class="ctl" id="btn-chemotaxis">趋化<kbd>Y</kbd></button>
+  <button class="ctl" id="btn-quorum">群体感应<kbd>F</kbd></button>
+  <button class="ctl" id="btn-biofilm">生物膜<kbd>O</kbd></button>
+</div>
+
+<aside class="chart" id="chart">
+  <div class="ct">生长曲线 OD₆₀₀</div>
+  <canvas id="chart-canvas"></canvas>
+  <div class="cf">迟缓期 → 对数期 → 稳定期 → 衰亡期 · 代时约 20 分钟</div>
+</aside>
+
+<aside class="panel" id="panel">
+  <span class="close" id="panel-close">×</span>
+  <div class="eyebrow" id="p-unit">结构档案</div>
+  <h2><span class="dot" id="p-dot"></span><span id="p-name"></span></h2>
+  <p id="p-desc"></p>
+  <div class="facts" id="p-facts"></div>
+</aside>
+
+<div class="loader" id="loader">正在进入细菌内部…</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* =========================================================
+   细菌 3D — 一微米里的完整生命
+   - 大肠杆菌：荚膜 / 外膜 / 肽聚糖 / 细胞膜 四层包膜
+   - 拟核、质粒、70S 核糖体、鞭毛束、菌毛、内含物
+   - 27 个操作键：结构 / 染色与药物 / 生命过程
+   ========================================================= */
+
+/* ---------- 关键尺度 ---------- */
+const R = 3.9;                  // 细胞半径
+const L = 17;                   // 柱段长度（总长约 L + 2R）
+const HALF = L / 2;
+const UP = new THREE.Vector3(0, 1, 0);
+const ORIGIN = new THREE.Vector3(0, 0, 0);
+const TAU = Math.PI * 2;
+
+/* ---------- 场景 ---------- */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02070a);
+
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 3000);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  sizeChart();
+});
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.rotateSpeed = 0.7;
+controls.minDistance = 6;
+controls.maxDistance = 260;
+controls.enabled = false;
+
+scene.add(new THREE.AmbientLight(0x1e3a3a, 1.1));
+const coreLight = new THREE.PointLight(0xc8fff0, 26, 120, 1.5);
+coreLight.position.set(0, 0, 0);
+scene.add(coreLight);
+const rimLight = new THREE.PointLight(0x4fd8ff, 22, 140, 1.5);
+rimLight.position.set(-14, -10, -12);
+scene.add(rimLight);
+const topLight = new THREE.PointLight(0x8fffd8, 11, 120, 1.6);
+topLight.position.set(10, 14, 8);
+scene.add(topLight);
+
+/* ---------- 画布纹理工具 ---------- */
+function makeCanvas(size) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  return c;
+}
+
+function glowTexture() {
+  const c = makeCanvas(256);
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0.00, 'rgba(255,255,255,1)');
+  g.addColorStop(0.16, 'rgba(255,255,255,0.92)');
+  g.addColorStop(0.38, 'rgba(255,255,255,0.34)');
+  g.addColorStop(0.70, 'rgba(255,255,255,0.08)');
+  g.addColorStop(1.00, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const GLOW_TEX = glowTexture();
+
+function glowSprite(scale, colorHex, opacity = 1) {
+  const m = new THREE.SpriteMaterial({
+    map: GLOW_TEX, color: colorHex, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true
+  });
+  const s = new THREE.Sprite(m);
+  s.scale.set(scale, scale, 1);
+  return s;
+}
+
+/* 动态文字标签 */
+const LABEL_FONT = 'bold 34px "Microsoft YaHei","PingFang SC","Segoe UI",sans-serif';
+const allLabels = [];
+function makeLabel(text, color, need) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthTest: false, depthWrite: false
+  }));
+  sprite.renderOrder = 900;
+  let current = color;
+
+  function draw(txt) {
+    ctx.font = LABEL_FONT;
+    const pad = 22, h = 62;
+    const w = Math.ceil(ctx.measureText(txt).width) + pad * 2;
+    canvas.width = w; canvas.height = h;
+    ctx.font = LABEL_FONT;
+    ctx.textBaseline = 'middle';
+    const r = 12;
+    ctx.fillStyle = 'rgba(3,14,16,0.68)';
+    ctx.beginPath();
+    ctx.moveTo(r, 0); ctx.lineTo(w - r, 0);
+    ctx.quadraticCurveTo(w, 0, w, r); ctx.lineTo(w, h - r);
+    ctx.quadraticCurveTo(w, h, w - r, h); ctx.lineTo(r, h);
+    ctx.quadraticCurveTo(0, h, 0, h - r); ctx.lineTo(0, r);
+    ctx.quadraticCurveTo(0, 0, r, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = current; ctx.globalAlpha = 0.52; ctx.lineWidth = 1; ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = current;
+    ctx.fillText(txt, pad, h / 2);
+    tex.needsUpdate = true;
+    sprite.userData.aspect = w / h;
+  }
+
+  draw(text);
+  sprite.userData.setText = (txt, col) => {
+    if (col) current = col;
+    draw(txt);
+  };
+  sprite.userData.need = need || null;
+  allLabels.push(sprite);
+  return sprite;
+}
+
+/* 悬浮微粒背景（培养基） */
+function dustField() {
+  const n = 3200;
+  const pos = new Float32Array(n * 3);
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const u = Math.random(), v = Math.random();
+    const theta = TAU * u, phi = Math.acos(2 * v - 1);
+    const r = 90 + Math.random() * 620;
+    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    pos[i * 3 + 2] = r * Math.cos(phi);
+    const b = 0.32 + Math.random() * 0.68;
+    const tint = Math.random();
+    col[i * 3] = b * (tint > 0.7 ? 0.75 : 0.55);
+    col[i * 3 + 1] = b * (tint > 0.3 ? 1.0 : 0.85);
+    col[i * 3 + 2] = b * (tint < 0.4 ? 1.0 : 0.78);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({
+    size: 1.5, vertexColors: true, transparent: true,
+    opacity: 0.7, sizeAttenuation: true, depthWrite: false
+  }));
+}
+const dust = dustField();
+scene.add(dust);
+
+/* ---------- 交互状态 ---------- */
+const state = {
+  paused: false,
+  speed: 1,
+  mode: 'cruise',
+  labels: true,
+  bg: true,
+  capsule: true,
+  wall: true,
+  membrane: true,
+  nucleoid: true,
+  plasmid: true,
+  ribosome: true,
+  flagella: true,
+  pili: true,
+  growth: false,
+  section: false,
+  fission: false,
+  replicate: false,
+  transcribe: false,
+  antibiotic: false,
+  gram: 0,
+  spore: false,
+  chemotaxis: false,
+  quorum: false,
+  biofilm: false
+};
+
+let time = 0;
+let zoomStep = 0;
+let selectedId = null;
+let hoveredId = null;
+let selectedObj = null;
+let hoveredObj = null;
+let followTarget = null;
+let cruiseLook = ORIGIN.clone();
+let t = 0;
+
+/* ---------- 可点击登记 ---------- */
+const clickable = [];
+const bodyMesh = new Map();
+function registerBody(id, obj, radius) {
+  obj.userData.bodyId = id;
+  clickable.push(obj);
+  bodyMesh.set(id, { mesh: obj, radius });
+}
+
+/* ---------- 几何工具 ---------- */
+function capsuleGeo(r, len, capSeg = 16, radSeg = 64) {
+  const g = new THREE.CapsuleGeometry(r, len, capSeg, radSeg);
+  g.rotateZ(Math.PI / 2);
+  return g;
+}
+
+/* 胶囊体内随机点（沿 X 轴） */
+function pointInCapsule(inner) {
+  const rr = R * inner;
+  for (let k = 0; k < 70; k++) {
+    const x = (Math.random() * 2 - 1) * (HALF + rr);
+    const y = (Math.random() * 2 - 1) * rr;
+    const z = (Math.random() * 2 - 1) * rr;
+    const cx = Math.max(-HALF, Math.min(HALF, x));
+    const d = Math.hypot(x - cx, y, z);
+    if (d <= rr) return new THREE.Vector3(x, y, z);
+  }
+  return new THREE.Vector3(0, 0, 0);
+}
+
+/* 胶囊表面点与法线 */
+function randomSurfacePoint(r) {
+  if (Math.random() < 0.74) {
+    const x = (Math.random() * 2 - 1) * HALF;
+    const a = Math.random() * TAU;
+    const n = new THREE.Vector3(0, Math.cos(a), Math.sin(a));
+    return { pos: new THREE.Vector3(x, 0, 0).addScaledVector(n, r), normal: n };
+  }
+  const sgn = Math.random() < 0.5 ? 1 : -1;
+  const a = Math.random() * TAU;
+  const ph = Math.acos(1 - Math.random() * 0.98);
+  const n = new THREE.Vector3(
+    Math.cos(ph) * sgn,
+    Math.sin(ph) * Math.cos(a),
+    Math.sin(ph) * Math.sin(a)
+  );
+  const center = new THREE.Vector3(sgn * HALF, 0, 0);
+  return { pos: center.clone().addScaledVector(n, r), normal: n };
+}
+
+/* 三层膜用的菲涅尔壳材质 */
+function shellMaterial(colorHex, opacity, band) {
+  const m = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(colorHex) },
+      uOpacity: { value: opacity },
+      uTime: { value: 0 },
+      uBand: { value: band }
+    },
+    vertexShader: `
+      varying vec3 vN;
+      varying vec3 vV;
+      varying vec3 vP;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        vP = position;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vN;
+      varying vec3 vV;
+      varying vec3 vP;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uTime;
+      uniform float uBand;
+      void main() {
+        float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.5);
+        float band = 0.5 + 0.5 * sin(vP.x * uBand + uTime * 0.6);
+        float a = uOpacity * (0.24 + fres * 1.75) * (0.80 + band * 0.20);
+        gl_FragColor = vec4(uColor, a);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  m.userData.base = opacity;
+  return m;
+}
+
+/* ---------- 细胞主体 ---------- */
+const cell = new THREE.Group();
+cell.rotation.z = -0.15;
+cell.rotation.y = 0.30;
+scene.add(cell);
+
+const body = new THREE.Group();
+cell.add(body);
+
+const shells = [];
+const shellMap = {};
+function addShell(key, radius, colorHex, opacity, band, capSeg = 16, radSeg = 60) {
+  const mat = shellMaterial(colorHex, opacity, band);
+  const mesh = new THREE.Mesh(capsuleGeo(radius, L, capSeg, radSeg), mat);
+  body.add(mesh);
+  const rec = { key, mat, mesh };
+  shells.push(rec);
+  shellMap[key] = rec;
+  return rec;
+}
+
+const shellCapsule = addShell('capsule', R + 1.85, 0x9fffe0, 0.10, 3.0);
+const shellOuter   = addShell('outer',   R + 1.05, 0x5fe8d8, 0.19, 7.0);
+const shellWall    = addShell('wall',    R + 0.60, 0x7fe0b0, 0.26, 13.0);
+const shellMem     = addShell('membrane',R + 0.20, 0x6fd0ff, 0.30, 20.0);
+const shellCyto    = addShell('cyto',    R - 0.04, 0x2a8fa0, 0.13, 30.0);
+
+/* 肽聚糖网（网格感） */
+const wallWireMat = new THREE.MeshBasicMaterial({
+  color: 0x6fe0b8, wireframe: true, transparent: true,
+  opacity: 0.085, depthWrite: false
+});
+const wallWire = new THREE.Mesh(capsuleGeo(R + 0.62, L, 7, 26), wallWireMat);
+body.add(wallWire);
+
+/* 膜蛋白颗粒 */
+const memDots = (() => {
+  const n = 900;
+  const pos = new Float32Array(n * 3);
+  const tmp = capsuleGeo(R + 0.22, L, 14, 60);
+  const attr = tmp.attributes.position;
+  for (let i = 0; i < n; i++) {
+    const j = Math.floor(Math.random() * attr.count);
+    const p = new THREE.Vector3().fromBufferAttribute(attr, j);
+    p.multiplyScalar(1.002);
+    pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
+  }
+  tmp.dispose();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({
+    color: 0xbef6ff, size: 0.115, transparent: true, opacity: 0.72,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+  }));
+})();
+body.add(memDots);
+
+/* 细胞质微粒 */
+const cytoGroup = new THREE.Group();
+body.add(cytoGroup);
+const CYTO_N = 1100;
+const cytoBase = new Float32Array(CYTO_N * 3);
+const cytoPos = new Float32Array(CYTO_N * 3);
+for (let i = 0; i < CYTO_N; i++) {
+  const p = pointInCapsule(0.88);
+  cytoBase[i * 3] = p.x; cytoBase[i * 3 + 1] = p.y; cytoBase[i * 3 + 2] = p.z;
+  cytoPos[i * 3] = p.x; cytoPos[i * 3 + 1] = p.y; cytoPos[i * 3 + 2] = p.z;
+}
+const cytoGeo = new THREE.BufferGeometry();
+cytoGeo.setAttribute('position', new THREE.BufferAttribute(cytoPos, 3));
+const cyto = new THREE.Points(cytoGeo, new THREE.PointsMaterial({
+  color: 0x8ffbe0, size: 0.09, transparent: true, opacity: 0.42,
+  blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+}));
+cytoGroup.add(cyto);
+
+/* ---------- 拟核 ---------- */
+const nucGroup = new THREE.Group();
+body.add(nucGroup);
+
+const nucPts = [];
+const NP = 16;
+for (let i = 0; i < NP; i++) {
+  const a = (i / NP) * TAU;
+  nucPts.push(new THREE.Vector3(
+    Math.cos(a) * (L * 0.33),
+    Math.sin(a) * 2.05 + Math.sin(a * 3) * 0.8,
+    Math.cos(a * 2 + 0.6) * 1.7 + Math.sin(a * 5) * 0.5
+  ));
+}
+const nucCurve = new THREE.CatmullRomCurve3(nucPts, true, 'catmullrom', 0.5);
+const nucMat = new THREE.MeshBasicMaterial({
+  color: 0xffd58a, transparent: true, opacity: 0.92,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+const nucleoid = new THREE.Mesh(new THREE.TubeGeometry(nucCurve, 520, 0.115, 6, true), nucMat);
+nucGroup.add(nucleoid);
+registerBody('nucleoid', nucleoid, 1.0);
+
+const nucGlow = glowSprite(9.0, 0xd8a24a, 0.16);
+nucGroup.add(nucGlow);
+
+const nucleoidLabel = makeLabel('拟核 · 环状 DNA', '#ffd58a', () => state.nucleoid);
+nucleoidLabel.position.set(-L * 0.30, 3.3, 0.8);
+nucGroup.add(nucleoidLabel);
+
+/* 复制叉（H） */
+const dupMat = new THREE.MeshBasicMaterial({
+  color: 0xa8ffe4, transparent: true, opacity: 0.9,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+const dupGeoA = new THREE.TubeGeometry(nucCurve, 480, 0.085, 6, true);
+const dupGeoB = new THREE.TubeGeometry(nucCurve, 480, 0.085, 6, true);
+dupGeoA.setDrawRange(0, 0);
+dupGeoB.setDrawRange(0, 0);
+const dupA = new THREE.Mesh(dupGeoA, dupMat);
+const dupB = new THREE.Mesh(dupGeoB, dupMat);
+dupA.visible = false; dupB.visible = false;
+nucGroup.add(dupA, dupB);
+
+const forkA = glowSprite(1.5, 0xc8fff0, 0.95);
+const forkB = glowSprite(1.5, 0xc8fff0, 0.95);
+forkA.visible = false; forkB.visible = false;
+nucGroup.add(forkA, forkB);
+
+/* 转录（J） */
+const polSprite = glowSprite(1.5, 0x9fe8ff, 0.95);
+polSprite.visible = false;
+nucGroup.add(polSprite);
+
+const MRNA_MAX = 240;
+const mrnaPos = new Float32Array(MRNA_MAX * 3);
+const mrnaGeo = new THREE.BufferGeometry();
+mrnaGeo.setAttribute('position', new THREE.BufferAttribute(mrnaPos, 3));
+mrnaGeo.setDrawRange(0, 0);
+const mrna = new THREE.Line(mrnaGeo, new THREE.LineBasicMaterial({
+  color: 0xa8ffd8, transparent: true, opacity: 0.92,
+  blending: THREE.AdditiveBlending, depthWrite: false
+}));
+mrna.visible = false;
+nucGroup.add(mrna);
+
+/* ---------- 质粒 ---------- */
+const plasmidGroup = new THREE.Group();
+body.add(plasmidGroup);
+const plasmids = [];
+const PLA_POS = [
+  new THREE.Vector3(-3.1, 2.05, -1.55),
+  new THREE.Vector3(4.55, -1.95, 1.45),
+  new THREE.Vector3(-6.2, -1.45, 1.85)
+];
+PLA_POS.forEach((p, i) => {
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0xffb0c8, transparent: true, opacity: 0.9,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const m = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.052, 6, 44), mat);
+  m.position.copy(p);
+  m.rotation.set(1.1 + i * 0.9, 0.6 + i * 1.3, 0.4 + i);
+  m.scale.set(1.25, 1, 1);
+  plasmidGroup.add(m);
+  plasmids.push(m);
+  if (i === 0) registerBody('plasmid', m, 1.0);
+});
+
+const plasmidLabel = makeLabel('质粒 · 独立复制的小环 DNA', '#ffb0c8', () => state.plasmid);
+plasmidLabel.position.set(4.8, -3.1, 1.4);
+plasmidGroup.add(plasmidLabel);
+
+/* ---------- 核糖体 ---------- */
+const riboGroup = new THREE.Group();
+body.add(riboGroup);
+const RIBO_N = 220;
+const ribosomes = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(0.135, 8, 8),
+  new THREE.MeshStandardMaterial({
+    color: 0xbfffe4, emissive: 0x2fae8c, emissiveIntensity: 1.2, roughness: 0.52
+  }),
+  RIBO_N
+);
+{
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < RIBO_N; i++) {
+    const p = pointInCapsule(0.84);
+    dummy.position.copy(p);
+    dummy.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+    dummy.scale.setScalar(0.72 + Math.random() * 0.7);
+    dummy.updateMatrix();
+    ribosomes.setMatrixAt(i, dummy.matrix);
+  }
+  ribosomes.instanceMatrix.needsUpdate = true;
+}
+riboGroup.add(ribosomes);
+registerBody('ribosome', ribosomes, 1.0);
+
+const riboLabel = makeLabel('核糖体 70S · 蛋白质合成', '#bfffe4', () => state.ribosome);
+riboLabel.position.set(L * 0.33, 1.7, -1.2);
+riboGroup.add(riboLabel);
+
+/* ---------- 内含物颗粒 ---------- */
+const granuleGroup = new THREE.Group();
+body.add(granuleGroup);
+for (let i = 0; i < 8; i++) {
+  const r = 0.26 + Math.random() * 0.22;
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(r, 14, 14),
+    new THREE.MeshStandardMaterial({
+      color: 0xd8f4ff, emissive: 0x5f8f9f, emissiveIntensity: 0.7,
+      roughness: 0.35, metalness: 0.1
+    })
+  );
+  m.position.copy(pointInCapsule(0.72));
+  granuleGroup.add(m);
+}
+
+/* ---------- 鞭毛 ---------- */
+const flagGroup = new THREE.Group();
+body.add(flagGroup);
+const flagella = [];
+function buildFlagellum(len, helixR, turns, phase) {
+  const pts = [];
+  const N = 120;
+  for (let i = 0; i <= N; i++) {
+    const s = i / N;
+    const a = s * TAU * turns + phase;
+    pts.push(new THREE.Vector3(s * len, Math.cos(a) * helixR, Math.sin(a) * helixR));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const geo = new THREE.TubeGeometry(curve, 200, 0.075, 6, false);
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x9ff6e0, transparent: true, opacity: 0.75,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  return new THREE.Mesh(geo, mat);
+}
+for (let i = 0; i < 3; i++) {
+  const tilt = new THREE.Group();
+  const a = (i / 3) * TAU;
+  tilt.position.set(HALF + R * 0.42, Math.cos(a) * R * 0.34, Math.sin(a) * R * 0.34);
+  tilt.rotation.y = Math.cos(a) * 0.30;
+  tilt.rotation.z = Math.sin(a) * 0.30;
+
+  const spin = new THREE.Group();
+  const mesh = buildFlagellum(14, 0.92, 5.5, i * 1.9);
+  spin.add(mesh);
+  tilt.add(spin);
+  flagGroup.add(tilt);
+
+  flagella.push({ tilt, spin, mesh, mat: mesh.material, phase: i * 2.1 });
+  if (i === 0) registerBody('flagellum', mesh, 1.4);
+}
+
+const flagLabel = makeLabel('鞭毛 · 螺旋桨式推进', '#9ff6e0', () => state.flagella);
+flagLabel.position.set(HALF + 7.5, 2.2, 0);
+flagGroup.add(flagLabel);
+
+/* ---------- 菌毛 ---------- */
+const piliGroup = new THREE.Group();
+piliGroup.visible = true;
+body.add(piliGroup);
+{
+  const piliMat = new THREE.MeshBasicMaterial({
+    color: 0x8fe8d8, transparent: true, opacity: 0.46,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const piliGeo = new THREE.CylinderGeometry(0.042, 0.07, 1, 5);
+  for (let i = 0; i < 52; i++) {
+    const s = randomSurfacePoint(R + 1.02);
+    const len = 0.7 + Math.random() * 1.6;
+    const m = new THREE.Mesh(piliGeo, piliMat);
+    m.scale.set(1, len, 1);
+    m.position.copy(s.pos).addScaledVector(s.normal, len / 2);
+    m.quaternion.setFromUnitVectors(UP, s.normal);
+    piliGroup.add(m);
+  }
+}
+
+const piliLabel = makeLabel('菌毛 · 黏附与接合', '#8fe8d8', () => state.pili);
+piliLabel.position.set(-L * 0.42, R + 2.3, 0);
+piliGroup.add(piliLabel);
+
+/* ---------- 包膜标签 ---------- */
+const capLabel = makeLabel('荚膜 · 多糖黏液层', '#9fffe0', () => state.capsule);
+capLabel.position.set(0, R + 2.9, 0);
+body.add(capLabel);
+
+const outerLabel = makeLabel('外膜 · 脂多糖 LPS', '#5fe8d8');
+outerLabel.position.set(L * 0.20, R + 1.75, 0);
+body.add(outerLabel);
+
+const wallLabel = makeLabel('肽聚糖层 · 网格袋', '#7fe0b0', () => state.wall);
+wallLabel.position.set(-L * 0.20, R + 1.75, 0);
+body.add(wallLabel);
+
+const memLabel = makeLabel('细胞膜 · 磷脂双分子层', '#6fd0ff', () => state.membrane);
+memLabel.position.set(L * 0.30, -(R + 2.1), 0);
+body.add(memLabel);
+
+const cytoLabel = makeLabel('细胞质 · 代谢工厂', '#9fe8d8');
+cytoLabel.position.set(-L * 0.06, -R * 0.55, R * 0.62);
+body.add(cytoLabel);
+
+/* ---------- 芽孢（M） ---------- */
+const sporeGroup = new THREE.Group();
+sporeGroup.position.set(-(HALF + R * 0.12), 0, 0);
+sporeGroup.scale.setScalar(0.02);
+sporeGroup.visible = false;
+body.add(sporeGroup);
+const sporeCore = new THREE.Mesh(
+  new THREE.SphereGeometry(1.15, 28, 24),
+  new THREE.MeshStandardMaterial({
+    color: 0xffe9b0, emissive: 0xffb84a, emissiveIntensity: 0.9,
+    roughness: 0.22, metalness: 0.05
+  })
+);
+sporeCore.scale.set(0.92, 1.42, 0.92);
+sporeGroup.add(sporeCore);
+const sporeCoat = new THREE.Mesh(
+  new THREE.SphereGeometry(1.32, 20, 16),
+  new THREE.MeshBasicMaterial({
+    color: 0xffd88f, wireframe: true, transparent: true, opacity: 0.22,
+    depthWrite: false
+  })
+);
+sporeCoat.scale.set(0.92, 1.42, 0.92);
+sporeGroup.add(sporeCoat);
+const sporeGlow = glowSprite(5.4, 0xffc85f, 0.5);
+sporeGroup.add(sporeGlow);
+const sporeLabel = makeLabel('芽孢 · 抗逆休眠体', '#ffe9b0', () => state.spore);
+sporeLabel.position.set(0, 2.9, 0);
+sporeGroup.add(sporeLabel);
+
+/* ---------- 横截面（K） ---------- */
+const sectionGroup = new THREE.Group();
+sectionGroup.visible = false;
+body.add(sectionGroup);
+const SECTION_RINGS = [
+  { r: R + 1.85, c: 0x9fffe0, name: '荚膜' },
+  { r: R + 1.05, c: 0x5fe8d8, name: '外膜' },
+  { r: R + 0.60, c: 0x7fe0b0, name: '肽聚糖' },
+  { r: R + 0.20, c: 0x6fd0ff, name: '细胞膜' }
+];
+SECTION_RINGS.forEach((s, i) => {
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(s.r - 0.045, s.r + 0.045, 96),
+    new THREE.MeshBasicMaterial({
+      color: s.c, transparent: true, opacity: 0.9,
+      side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  ring.rotation.y = Math.PI / 2;
+  sectionGroup.add(ring);
+
+  const lb = makeLabel(s.name, '#' + s.c.toString(16).padStart(6, '0'), () => state.section);
+  const ang = Math.PI * 0.25;
+  lb.position.set(0, Math.cos(ang) * s.r, Math.sin(ang) * s.r);
+  sectionGroup.add(lb);
+});
+const sectionDisc = new THREE.Mesh(
+  new THREE.CircleGeometry(R + 0.16, 80),
+  new THREE.MeshBasicMaterial({
+    color: 0x1f7f88, transparent: true, opacity: 0.22,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+  })
+);
+sectionDisc.rotation.y = Math.PI / 2;
+sectionGroup.add(sectionDisc);
+
+/* ---------- 二分裂（W） ---------- */
+const septum = new THREE.Mesh(
+  new THREE.TorusGeometry(1, 0.12, 8, 72),
+  new THREE.MeshBasicMaterial({
+    color: 0xc8fff0, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  })
+);
+septum.rotation.y = Math.PI / 2;
+cell.add(septum);
+
+const fissionGroup = new THREE.Group();
+cell.add(fissionGroup);
+const daughters = [1, -1].map(sgn => {
+  const g = new THREE.Group();
+  const r = R * 0.96;
+  const len = L * 0.44;
+  const sh = new THREE.Mesh(capsuleGeo(r, len, 14, 44), shellMaterial(0x7fe6c8, 0.24, 10));
+  g.add(sh);
+  const wire = new THREE.Mesh(
+    capsuleGeo(r * 1.004, len, 6, 20),
+    new THREE.MeshBasicMaterial({
+      color: 0x6fe0b8, wireframe: true, transparent: true,
+      opacity: 0.10, depthWrite: false
+    })
+  );
+  g.add(wire);
+  const loop = new THREE.Mesh(
+    new THREE.TorusGeometry(1.55, 0.07, 6, 44),
+    new THREE.MeshBasicMaterial({
+      color: 0xffd58a, transparent: true, opacity: 0.85,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  loop.rotation.set(1.1, 0.4 + sgn * 0.5, 0.3);
+  loop.scale.set(1.35, 1, 1);
+  g.add(loop);
+  g.visible = false;
+  g.userData.sgn = sgn;
+  fissionGroup.add(g);
+  return g;
+});
+
+/* ---------- 抗生素（P） ---------- */
+const abGroup = new THREE.Group();
+abGroup.visible = false;
+body.add(abGroup);
+const abMolecules = [];
+{
+  const geo = new THREE.OctahedronGeometry(0.17, 0);
+  for (let i = 0; i < 20; i++) {
+    const s = randomSurfacePoint(R + 0.85);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xff7a9c, emissive: 0xff2f5f, emissiveIntensity: 1.0,
+      roughness: 0.4
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.visible = false;
+    abGroup.add(m);
+    abMolecules.push({
+      mesh: m, mat,
+      target: s.pos.clone(),
+      normal: s.normal.clone(),
+      delay: Math.random() * 0.9,
+      pos: 0
+    });
+  }
+}
+
+/* ---------- 群体感应（F） ---------- */
+const quorumGroup = new THREE.Group();
+quorumGroup.visible = false;
+scene.add(quorumGroup);
+const quorumDots = [];
+for (let i = 0; i < 46; i++) {
+  const sp = glowSprite(0.85, 0x9fffe0, 0.0);
+  quorumGroup.add(sp);
+  quorumDots.push({
+    sprite: sp,
+    a: Math.random() * TAU,
+    rad: R + 2 + Math.random() * 7,
+    y: (Math.random() - 0.5) * 14,
+    sp: 0.15 + Math.random() * 0.3,
+    ph: Math.random() * TAU
+  });
+}
+
+/* ---------- 生物膜（O） ---------- */
+const biofilmGroup = new THREE.Group();
+biofilmGroup.visible = false;
+cell.add(biofilmGroup);
+const neighborCells = [];
+{
+  const proto = [
+    { p: new THREE.Vector3(0, 9.6, 1.2), s: 0.62 },
+    { p: new THREE.Vector3(6.0, -8.4, -2.0), s: 0.58 },
+    { p: new THREE.Vector3(-8.4, 6.4, -3.2), s: 0.6 },
+    { p: new THREE.Vector3(-4.0, -9.8, 2.6), s: 0.55 }
+  ];
+  proto.forEach(o => {
+    const g = new THREE.Group();
+    const sh = new THREE.Mesh(
+      capsuleGeo(R * o.s, L * o.s * 0.8, 10, 32),
+      shellMaterial(0x9fffe0, 0.16, 8)
+    );
+    g.add(sh);
+    const wire = new THREE.Mesh(
+      capsuleGeo(R * o.s * 1.005, L * o.s * 0.8, 5, 16),
+      new THREE.MeshBasicMaterial({
+        color: 0x6fe0c0, wireframe: true, transparent: true,
+        opacity: 0.07, depthWrite: false
+      })
+    );
+    g.add(wire);
+    g.position.copy(o.p);
+    g.rotation.set(Math.random() * 2, Math.random() * 2, Math.random() * 2);
+    biofilmGroup.add(g);
+    neighborCells.push(g);
+  });
+}
+const matrixDots = (() => {
+  const n = 520;
+  const pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const u = Math.random(), v = Math.random();
+    const th = TAU * u, ph = Math.acos(2 * v - 1);
+    const r = R + 2.4 + Math.random() * 9.5;
+    pos[i * 3] = r * Math.sin(ph) * Math.cos(th) * 1.5;
+    pos[i * 3 + 1] = r * Math.cos(ph) * 0.9;
+    pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th) * 0.9;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({
+    color: 0x7fffd0, size: 0.13, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+  }));
+})();
+biofilmGroup.add(matrixDots);
+
+/* ---------- 趋化（Y） ---------- */
+const chemoGroup = new THREE.Group();
+chemoGroup.visible = false;
+scene.add(chemoGroup);
+const chemoDots = [];
+for (let i = 0; i < 140; i++) {
+  const sp = glowSprite(0.55, 0xffe1a0, 0.0);
+  chemoGroup.add(sp);
+  chemoDots.push({
+    sprite: sp,
+    x: 44 + Math.random() * 30,
+    y: (Math.random() - 0.5) * 26,
+    z: (Math.random() - 0.5) * 26,
+    v: 3.0 + Math.random() * 4.0,
+    ph: Math.random() * TAU
+  });
+}
+
+/* ---------- 高亮环 ---------- */
+const highlight = new THREE.Mesh(
+  new THREE.RingGeometry(1, 1.16, 48),
+  new THREE.MeshBasicMaterial({
+    color: 0xffe6b0, transparent: true, opacity: 0,
+    side: THREE.DoubleSide, depthWrite: false
+  })
+);
+highlight.visible = false;
+scene.add(highlight);
+
+/* ---------- 档案数据 ---------- */
+const BODIES = [
+  {
+    id: 'capsule', name: '荚膜', en: 'Capsule', kind: '表层结构', color: '#9fffe0',
+    desc: '荚膜是细菌分泌到细胞壁外的一层多糖或蛋白质黏液。它像一件水合的软外套，帮助细菌黏附在表面、抵御干燥与宿主免疫细胞的吞噬。许多致病菌的荚膜本身就是重要的毒力因子。',
+    facts: [['成分', '多糖 / 多肽'], ['厚度', '数十至数百 nm'], ['作用', '抗吞噬 · 黏附'], ['毒力', '重要毒力因子'], ['染色', '不易着色（荚膜染色）'], ['例子', '肺炎链球菌'], ['形成', '环境诱导'], ['可逆', '是']]
+  },
+  {
+    id: 'nucleoid', name: '拟核', en: 'Nucleoid', kind: '遗传物质', color: '#ffd58a',
+    desc: '细菌没有核膜，环状 DNA 高度盘绕折叠，聚集成一个不规则的区域，称为拟核。大肠杆菌的基因组约 460 万碱基对，展开后长约 1.5 毫米，却被压进不到 1 微米的空间里，靠超螺旋与拟核相关蛋白维持结构。',
+    facts: [['形态', '环状双链 DNA'], ['长度', '约 1.5 mm'], ['碱基对', '≈ 4.6 Mb'], ['基因数', '约 4300 个'], ['核膜', '无'], ['复制', '单起点双向'], ['压缩', '超螺旋'], ['定位', '细胞中央']]
+  },
+  {
+    id: 'plasmid', name: '质粒', en: 'Plasmid', kind: '附加遗传物质', color: '#ffb0c8',
+    desc: '质粒是独立于染色体之外、能自主复制的小型环状 DNA。它们常携带抗生素抗性基因、毒力基因或代谢特殊底物的基因，可以通过接合作用在细菌之间转移——这也是耐药性扩散如此迅速的关键原因之一。',
+    facts: [['形态', '小环状 DNA'], ['大小', '1–200 kb'], ['复制', '自主复制'], ['拷贝数', '1 至数百'], ['转移', '接合 / 转化'], ['携带', '抗性 · 毒力基因'], ['非必需', '可丢失'], ['应用', '基因工程载体']]
+  },
+  {
+    id: 'ribosome', name: '核糖体', en: '70S Ribosome', kind: '蛋白质工厂', color: '#bfffe4',
+    desc: '细菌核糖体为 70S，由 30S 小亚基与 50S 大亚基组成。它读取 mRNA 上的密码子，把氨基酸装配成蛋白质。一个快速生长的细菌体内可有上万个核糖体，它们消耗了细胞大部分能量。许多抗生素正是通过结合 70S 核糖体来阻断细菌蛋白质合成。',
+    facts: [['沉降系数', '70S'], ['亚基', '30S + 50S'], ['rRNA', '16S / 23S / 5S'], ['功能', '翻译蛋白质'], ['数量', '可达 2 万个'], ['速度', '约 20 氨基酸/秒'], ['靶点', '四环素 · 链霉素'], ['与真核', '80S 不同']]
+  },
+  {
+    id: 'flagellum', name: '鞭毛', en: 'Flagellum', kind: '运动器官', color: '#9ff6e0',
+    desc: '细菌鞭毛是一根由鞭毛蛋白组成的螺旋细丝，根部连着一个嵌在细胞膜中的分子马达。质子流经马达驱动其旋转，转速可达每秒上百转，带动螺旋丝像螺丝一样推水，使细菌每秒游过自身长度数倍的距离。',
+    facts: [['直径', '约 20 nm'], ['长度', '5–20 μm'], ['驱动', '质子动力势'], ['转速', '约 100 Hz'], ['结构', '基体 · 钩 · 丝'], ['排列', '周生 / 端生'], ['运动', '逆时针前进'], ['转向', '翻转即改变方向']]
+  },
+  {
+    id: 'pili', name: '菌毛', en: 'Pili / Fimbriae', kind: '表面附属物', color: '#8fe8d8',
+    desc: '菌毛是遍布菌体表面的短细毛，比鞭毛更短更直。普通菌毛用于黏附宿主细胞表面，是定植的第一步；性菌毛（F 菌毛）则负责在细菌之间传递质粒，是水平基因转移的物理通道。',
+    facts: [['直径', '3–10 nm'], ['长度', '数百 nm 至 2 μm'], ['成分', '菌毛蛋白'], ['功能', '黏附 · 接合'], ['受体', '宿主糖蛋白'], ['数量', '数十至数百'], ['运动', '本身不运动'], ['例', '尿路致病性大肠杆菌']]
+  },
+  {
+    id: 'spore', name: '芽孢', en: 'Endospore', kind: '休眠结构', color: '#ffe9b0',
+    desc: '部分革兰氏阳性杆菌（如芽孢杆菌、梭菌）在营养匮乏时会形成芽孢：多层厚壁包裹、含水量极低、代谢近乎停止。芽孢能耐受高温、辐射与消毒剂，可在环境中存活数年甚至更久，条件合适时再萌发成营养细胞。大肠杆菌本身不产芽孢，此处以芽孢杆菌为例示意。',
+    facts: [['产生者', '芽孢杆菌 · 梭菌'], ['类型', '革兰氏阳性'], ['含水量', '极低'], ['耐热', '可耐沸水'], ['代谢', '近乎停止'], ['存活', '数年至数十年'], ['萌发', '条件适宜时'], ['大肠杆菌', '不产芽孢']]
+  },
+  {
+    id: 'proton', name: '细胞膜', en: 'Cytoplasmic Membrane', kind: '选择性屏障', color: '#6fd0ff',
+    desc: '细胞膜是磷脂双分子层，内侧镶嵌着大量蛋白质。它控制物质进出，维持膜内外的质子梯度，并承载呼吸链与 ATP 合成酶——细菌没有线粒体，所有能量转换都在这一层膜上完成。',
+    facts: [['结构', '磷脂双分子层'], ['厚度', '约 8 nm'], ['功能', '选择透过'], ['能量', '呼吸链 / ATP 酶'], ['梯度', '质子动力势'], ['蛋白占比', '可达 70%'], ['流动性', '高'], ['无', '胆固醇']]
+  }
+];
+const bodyInfo = new Map(BODIES.map(b => [b.id, b]));
+
+/* ---------- 面板 ---------- */
+const panel = document.getElementById('panel');
+const pUnit = document.getElementById('p-unit');
+const pName = document.getElementById('p-name');
+const pDot = document.getElementById('p-dot');
+const pDesc = document.getElementById('p-desc');
+const pFacts = document.getElementById('p-facts');
+
+function showPanel(id) {
+  let b = bodyInfo.get(id);
+  if (!b) b = {
+    id: 'cell', name: '细菌细胞', en: 'Bacterial Cell', kind: '总览', color: '#9fffe0',
+    desc: '细菌是原核生物：没有细胞核与膜性细胞器，遗传物质以拟核形式自由分布在细胞质中。大肠杆菌是研究得最透彻的细菌之一，长约 2 微米，约 20 分钟就能分裂一次。',
+    facts: [['域', '细菌域'], ['类型', '原核生物'], ['形状', '杆状'], ['尺寸', '0.5 × 2 μm'], ['代时', '约 20 分钟'], ['基因组', '环状 DNA'], ['细胞器', '无膜性细胞器'], ['革兰氏', '阴性']]
+  };
+  pUnit.textContent = b.kind + '  ·  ' + b.en;
+  pName.textContent = b.name;
+  pDot.style.background = b.color;
+  pDot.style.color = b.color;
+  pDesc.textContent = b.desc;
+  pFacts.innerHTML = '';
+  b.facts.forEach(f => {
+    const box = document.createElement('div');
+    const k = document.createElement('div'); k.className = 'fk'; k.textContent = f[0];
+    const v = document.createElement('strong'); v.className = 'fv'; v.textContent = f[1];
+    box.appendChild(k); box.appendChild(v);
+    pFacts.appendChild(box);
+  });
+  panel.classList.add('show');
+}
+function hidePanel() { panel.classList.remove('show'); }
+
+function selectBody(id, obj) {
+  selectedId = id;
+  selectedObj = obj || null;
+  showPanel(id);
+  enterFree();
+  followTarget = obj || (bodyMesh.get(id) ? bodyMesh.get(id).mesh : null);
+}
+function clearSelection() {
+  selectedId = null;
+  selectedObj = null;
+  followTarget = null;
+  hidePanel();
+}
+
+/* ---------- Raycaster ---------- */
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+function setMouse(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+}
+function isShown(obj) {
+  let o = obj;
+  while (o) { if (!o.visible) return false; o = o.parent; }
+  return true;
+}
+function pickBody() {
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(clickable, false);
+  const hit = hits.find(h => isShown(h.object));
+  return hit ? hit.object : null;
+}
+
+let downX = 0, downY = 0, moved = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  downX = e.clientX; downY = e.clientY; moved = 0;
+  if (state.mode === 'cruise') enterFree();
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  moved += Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
+  if (moved < 4) {
+    setMouse(e);
+    hoveredObj = pickBody();
+    hoveredId = hoveredObj ? hoveredObj.userData.bodyId : null;
+    renderer.domElement.style.cursor = hoveredId ? 'pointer' : 'grab';
+  }
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (moved < 6) {
+    setMouse(e);
+    const obj = pickBody();
+    if (obj) selectBody(obj.userData.bodyId, obj);
+    else clearSelection();
+  }
+});
+
+/* ---------- 视角切换 ---------- */
+const btnView = document.getElementById('btn-view');
+
+function kbd(text) {
+  const k = document.createElement('kbd');
+  k.textContent = text;
+  return k;
+}
+function setBtn(btn, label, key) {
+  btn.textContent = label;
+  btn.appendChild(kbd(key));
+}
+function enterFree() {
+  if (state.mode === 'free') return;
+  state.mode = 'free';
+  controls.target.copy(cruiseLook);
+  controls.enabled = true;
+  setBtn(btnView, '巡航', 'V');
+}
+function enterCruise() {
+  if (state.mode === 'cruise') return;
+  state.mode = 'cruise';
+  controls.enabled = false;
+  followTarget = null;
+  t = 0;
+  setBtn(btnView, '视角', 'V');
+}
+function setMode(m) { m === 'free' ? enterFree() : enterCruise(); }
+
+/* ---------- 读数 ---------- */
+const roName = document.getElementById('ro-name');
+const roVal = document.getElementById('ro-val');
+const roSub = document.getElementById('ro-sub');
+const roFill = document.getElementById('ro-fill');
+let roTimer = null;
+
+function writeReadout() {
+  roName.textContent = '大肠杆菌 · E. coli';
+  roVal.textContent = state.gram === 1 ? '革兰氏阳性' : state.gram === 2 ? '革兰氏阴性' : '革兰氏阴性';
+
+  let sub;
+  if (state.antibiotic) {
+    sub = '青霉素 · 阻断肽聚糖交联，细胞壁出现缺口';
+  } else if (fis.active) {
+    sub = '二分裂 · 细胞拉长、隔膜内陷，最终一分为二';
+  } else if (state.replicate) {
+    sub = 'DNA 复制 · 复制叉从单一原点双向推进';
+  } else if (state.transcribe) {
+    sub = '转录 · RNA 聚合酶沿 DNA 移动，合成 mRNA';
+  } else if (state.chemotaxis) {
+    sub = '趋化性 · 感知营养梯度，切换鞭毛转向';
+  } else if (state.quorum) {
+    sub = '群体感应 · 自诱导物累积，群体同步改变行为';
+  } else if (state.biofilm) {
+    sub = '生物膜 · 胞外基质包裹菌群，形成黏附群落';
+  } else if (state.spore) {
+    sub = '芽孢形成 · 多层厚壁包裹，进入极低代谢休眠';
+  } else {
+    sub = '三层包膜包裹细胞质，环状 DNA 盘绕成拟核，鞭毛驱动游动';
+  }
+  roSub.textContent = sub;
+
+  if (state.antibiotic) roFill.style.width = '34%';
+  else if (fis.active) roFill.style.width = '100%';
+  else if (state.biofilm) roFill.style.width = '92%';
+  else if (state.spore) roFill.style.width = '18%';
+  else if (state.gram) roFill.style.width = '66%';
+  else roFill.style.width = '78%';
+}
+
+function flashReadout(text) {
+  clearTimeout(roTimer);
+  roSub.textContent = text;
+  roTimer = setTimeout(writeReadout, 2600);
+}
+
+/* ---------- 按钮 ---------- */
+const $ = id => document.getElementById(id);
+const btnPause = $('btn-pause');
+const btnSpeed = $('btn-speed');
+const btnReset = $('btn-reset');
+const btnLabels = $('btn-labels');
+const btnInfo = $('btn-info');
+const btnBg = $('btn-bg');
+const btnZoom = $('btn-zoom');
+const btnCapsule = $('btn-capsule');
+const btnWall = $('btn-wall');
+const btnMembrane = $('btn-membrane');
+const btnNucleoid = $('btn-nucleoid');
+const btnPlasmid = $('btn-plasmid');
+const btnRibosome = $('btn-ribosome');
+const btnFlagella = $('btn-flagella');
+const btnPili = $('btn-pili');
+const btnGrowth = $('btn-growth');
+const btnSection = $('btn-section');
+const btnFission = $('btn-fission');
+const btnReplicate = $('btn-replicate');
+const btnTranscribe = $('btn-transcribe');
+const btnAntibiotic = $('btn-antibiotic');
+const btnGram = $('btn-gram');
+const btnSpore = $('btn-spore');
+const btnChemotaxis = $('btn-chemotaxis');
+const btnQuorum = $('btn-quorum');
+const btnBiofilm = $('btn-biofilm');
+
+/* ---------- 革兰氏染色配色 ---------- */
+const GRAM = [
+  { membrane: 0x6fd0ff, wall: 0x7fe0b0, capsule: 0x9fffe0, wire: 0x6fe0b8, label: '自然色' },
+  { membrane: 0xa98cff, wall: 0x8f6dff, capsule: 0xc9b6ff, wire: 0xa98cff, label: '革兰氏阳性 · 结晶紫' },
+  { membrane: 0xff8fae, wall: 0xffa07f, capsule: 0xffc9d4, wire: 0xffa07f, label: '革兰氏阴性 · 番红' }
+];
+function applyGram() {
+  const g = GRAM[state.gram];
+  shellMap.membrane.mat.uniforms.uColor.value.setHex(g.membrane);
+  shellMap.wall.mat.uniforms.uColor.value.setHex(g.wall);
+  shellMap.capsule.mat.uniforms.uColor.value.setHex(g.capsule);
+  shellMap.outer.mat.uniforms.uColor.value.setHex(g.membrane);
+  wallWireMat.color.setHex(g.wire);
+  memDots.material.color.setHex(g.membrane);
+  btnGram.classList.toggle('on', state.gram !== 0);
+}
+
+/* ---------- 镜头推进 ---------- */
+function doZoom() {
+  enterFree();
+  const dists = [66, 32, 16];
+  zoomStep = (zoomStep + 1) % dists.length;
+  const d = dists[zoomStep];
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  camera.position.copy(controls.target).addScaledVector(dir, d);
+  controls.update();
+  flashReadout('镜头距离 ' + d + ' 单位 · 场景 1 单位 ≈ 0.09 μm');
+}
+
+/* ---------- 总览档案 ---------- */
+function toggleOverview() {
+  if (panel.classList.contains('show') && !selectedId) {
+    hidePanel();
+    return;
+  }
+  clearSelection();
+  showPanel('cell');
+}
+
+/* ---------- 结构开关 ---------- */
+const STRUCT_TOGGLES = [
+  ['capsule', btnCapsule], ['wall', btnWall], ['membrane', btnMembrane],
+  ['nucleoid', btnNucleoid], ['plasmid', btnPlasmid], ['ribosome', btnRibosome],
+  ['flagella', btnFlagella], ['pili', btnPili]
+];
+function toggleStruct(key, btn) {
+  state[key] = !state[key];
+  btn.classList.toggle('on', state[key]);
+  if (key === 'nucleoid') nucGroup.visible = state.nucleoid;
+  if (key === 'plasmid') plasmidGroup.visible = state.plasmid;
+  if (key === 'ribosome') riboGroup.visible = state.ribosome;
+  if (key === 'flagella') flagGroup.visible = state.flagella;
+  if (key === 'pili') piliGroup.visible = state.pili;
+}
+
+/* ---------- 二分裂 ---------- */
+const fis = { active: false, phase: 'pinch', t: 0, k: 0 };
+function startFission() {
+  if (fis.active) return;
+  fis.active = true;
+  fis.phase = 'pinch';
+  fis.t = 0;
+  fis.k = 0;
+  state.fission = true;
+  daughters.forEach(d => { d.visible = false; d.scale.setScalar(0.55); d.position.x = 0; });
+  btnFission.classList.add('on');
+  writeReadout();
+  flashReadout('二分裂 · 细胞先拉长，中部形成隔膜');
+}
+function stopFission() {
+  if (!fis.active) return;
+  fis.active = false;
+  fis.phase = 'pinch';
+  fis.t = 0;
+  fis.k = 0;
+  state.fission = false;
+  body.visible = true;
+  body.scale.x = 1;
+  septum.material.opacity = 0;
+  daughters.forEach(d => { d.visible = false; d.position.x = 0; d.scale.setScalar(0.55); });
+  btnFission.classList.remove('on');
+  writeReadout();
+}
+
+/* ---------- DNA 复制 ---------- */
+const rep = { p: 0, hold: 0 };
+function resetReplication() {
+  rep.p = 0;
+  rep.hold = 0;
+  dupGeoA.setDrawRange(0, 0);
+  dupGeoB.setDrawRange(0, 0);
+  forkA.position.copy(nucCurve.getPointAt(0));
+  forkB.position.copy(nucCurve.getPointAt(0));
+}
+
+/* ---------- 转录 ---------- */
+const trx = { u: 0, count: 0, timer: 0 };
+function resetTranscription() {
+  trx.u = 0;
+  trx.count = 0;
+  trx.timer = 0;
+  mrnaGeo.setDrawRange(0, 0);
+}
+
+/* ---------- 抗生素 ---------- */
+const ab = { t: 0 };
+function resetAntibiotic() {
+  ab.t = 0;
+  abMolecules.forEach(m => {
+    m.pos = 0;
+    m.mesh.visible = false;
+  });
+}
+
+/* ---------- 按钮事件 ---------- */
+btnPause.addEventListener('click', () => {
+  state.paused = !state.paused;
+  setBtn(btnPause, state.paused ? '播放' : '暂停', '␣');
+  btnPause.classList.toggle('on', state.paused);
+});
+
+btnSpeed.addEventListener('click', () => {
+  state.speed = state.speed === 1 ? 2 : state.speed === 2 ? 4 : 1;
+  setBtn(btnSpeed, '速度 ×' + state.speed, 'S');
+});
+
+btnView.addEventListener('click', () => {
+  setMode(state.mode === 'cruise' ? 'free' : 'cruise');
+});
+
+btnReset.addEventListener('click', () => {
+  clearSelection();
+  zoomStep = 0;
+  stopFission();
+  state.replicate = false; btnReplicate.classList.remove('on');
+  state.transcribe = false; btnTranscribe.classList.remove('on');
+  state.antibiotic = false; btnAntibiotic.classList.remove('on');
+  state.chemotaxis = false; btnChemotaxis.classList.remove('on');
+  state.quorum = false; btnQuorum.classList.remove('on');
+  state.biofilm = false; btnBiofilm.classList.remove('on');
+  state.spore = false; btnSpore.classList.remove('on');
+  state.section = false; btnSection.classList.remove('on');
+  sectionGroup.visible = false;
+  sporeGroup.visible = false;
+  abGroup.visible = false;
+  quorumGroup.visible = false;
+  biofilmGroup.visible = false;
+  chemoGroup.visible = false;
+  mrna.visible = false;
+  polSprite.visible = false;
+  dupA.visible = false; dupB.visible = false;
+  forkA.visible = false; forkB.visible = false;
+  resetReplication();
+  resetTranscription();
+  resetAntibiotic();
+  if (state.gram !== 0) { state.gram = 0; applyGram(); }
+  enterCruise();
+  writeReadout();
+});
+
+btnLabels.addEventListener('click', () => {
+  state.labels = !state.labels;
+  btnLabels.classList.toggle('on', state.labels);
+});
+
+btnInfo.addEventListener('click', toggleOverview);
+
+btnBg.addEventListener('click', () => {
+  state.bg = !state.bg;
+  dust.visible = state.bg;
+  btnBg.classList.toggle('on', state.bg);
+});
+
+btnZoom.addEventListener('click', doZoom);
+
+STRUCT_TOGGLES.forEach(([key, btn]) => {
+  btn.addEventListener('click', () => toggleStruct(key, btn));
+});
+
+btnGrowth.addEventListener('click', () => {
+  state.growth = !state.growth;
+  btnGrowth.classList.toggle('on', state.growth);
+  chartBox.classList.toggle('show', state.growth);
+  if (state.growth) { sizeChart(); drawChart(); }
+});
+
+btnSection.addEventListener('click', () => {
+  state.section = !state.section;
+  sectionGroup.visible = state.section;
+  btnSection.classList.toggle('on', state.section);
+  if (state.section) flashReadout('横截面 · 由外向内：荚膜 → 外膜 → 肽聚糖 → 细胞膜');
+});
+
+btnFission.addEventListener('click', () => {
+  if (fis.active) stopFission();
+  else startFission();
+});
+
+btnReplicate.addEventListener('click', () => {
+  state.replicate = !state.replicate;
+  btnReplicate.classList.toggle('on', state.replicate);
+  dupA.visible = state.replicate;
+  dupB.visible = state.replicate;
+  forkA.visible = state.replicate;
+  forkB.visible = state.replicate;
+  resetReplication();
+  if (state.replicate) { enterFree(); flashReadout('DNA 复制 · 双链解开，复制叉双向推进'); }
+  else writeReadout();
+});
+
+btnTranscribe.addEventListener('click', () => {
+  state.transcribe = !state.transcribe;
+  btnTranscribe.classList.toggle('on', state.transcribe);
+  mrna.visible = state.transcribe;
+  polSprite.visible = state.transcribe;
+  resetTranscription();
+  if (state.transcribe) { enterFree(); flashReadout('转录 · RNA 聚合酶读取模板链，mRNA 不断延长'); }
+  else writeReadout();
+});
+
+btnAntibiotic.addEventListener('click', () => {
+  state.antibiotic = !state.antibiotic;
+  btnAntibiotic.classList.toggle('on', state.antibiotic);
+  abGroup.visible = state.antibiotic;
+  resetAntibiotic();
+  writeReadout();
+  flashReadout(state.antibiotic
+    ? '青霉素 · 分子结合转肽酶，肽聚糖无法交联'
+    : '撤去药物 · 细胞壁重新交联，恢复正常');
+});
+
+btnGram.addEventListener('click', () => {
+  state.gram = (state.gram + 1) % 3;
+  applyGram();
+  writeReadout();
+  flashReadout(GRAM[state.gram].label + (state.gram === 1
+    ? ' · 厚肽聚糖保留结晶紫'
+    : state.gram === 2 ? ' · 薄肽聚糖被洗脱，复染呈红色' : ' · 恢复结构本色'));
+});
+
+btnSpore.addEventListener('click', () => {
+  state.spore = !state.spore;
+  btnSpore.classList.toggle('on', state.spore);
+  if (state.spore) sporeGroup.visible = true;
+  writeReadout();
+  flashReadout(state.spore
+    ? '芽孢形成 · 含水量骤降，代谢几乎停止'
+    : '芽孢萌发 · 恢复营养细胞状态');
+});
+
+btnChemotaxis.addEventListener('click', () => {
+  state.chemotaxis = !state.chemotaxis;
+  btnChemotaxis.classList.toggle('on', state.chemotaxis);
+  chemoGroup.visible = state.chemotaxis;
+  writeReadout();
+  flashReadout(state.chemotaxis
+    ? '趋化性 · 感知营养物质浓度，直行与翻转交替'
+    : '停止趋化 · 鞭毛恢复匀速旋转');
+});
+
+btnQuorum.addEventListener('click', () => {
+  state.quorum = !state.quorum;
+  btnQuorum.classList.toggle('on', state.quorum);
+  quorumGroup.visible = state.quorum;
+  writeReadout();
+  flashReadout(state.quorum
+    ? '群体感应 · 自诱导物浓度达到阈值，群体同步响应'
+    : '信号消散 · 细菌回到独立行为');
+});
+
+btnBiofilm.addEventListener('click', () => {
+  state.biofilm = !state.biofilm;
+  btnBiofilm.classList.toggle('on', state.biofilm);
+  biofilmGroup.visible = state.biofilm;
+  writeReadout();
+  flashReadout(state.biofilm
+    ? '生物膜 · 胞外多糖基质包裹菌群，耐药性显著提高'
+    : '生物膜解散 · 细菌重新以游离态存在');
+});
+
+$('panel-close').addEventListener('click', clearSelection);
+
+/* ---------- 键盘：27 个操作键 ---------- */
+const KEYMAP = {
+  Space: btnPause,
+  KeyS: btnSpeed,
+  KeyV: btnView,
+  KeyR: btnReset,
+  KeyL: btnLabels,
+  KeyI: btnInfo,
+  KeyB: btnBg,
+  KeyZ: btnZoom,
+  KeyQ: btnCapsule,
+  KeyE: btnWall,
+  KeyG: btnMembrane,
+  KeyC: btnNucleoid,
+  KeyT: btnPlasmid,
+  KeyA: btnRibosome,
+  KeyX: btnFlagella,
+  KeyU: btnPili,
+  KeyD: btnGrowth,
+  KeyK: btnSection,
+  KeyW: btnFission,
+  KeyH: btnReplicate,
+  KeyJ: btnTranscribe,
+  KeyP: btnAntibiotic,
+  KeyN: btnGram,
+  KeyM: btnSpore,
+  KeyY: btnChemotaxis,
+  KeyF: btnQuorum,
+  KeyO: btnBiofilm
+};
+
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Escape') { clearSelection(); return; }
+  const b = KEYMAP[e.code];
+  if (b) {
+    e.preventDefault();
+    b.click();
+  }
+});
+
+/* ---------- 逐帧更新 ---------- */
+const _v = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
+const _shellScale = new THREE.Vector3(1, 1, 1);
+
+function updateShells(dt) {
+  const secMul = state.section ? 0.22 : 1;
+  shells.forEach(s => {
+    s.mat.uniforms.uTime.value = time;
+    const on = (s.key && s.key in state) ? state[s.key] : true;
+    const dest = s.mat.userData.base * (on ? 1 : 0) * secMul;
+    const cur = s.mat.uniforms.uOpacity.value;
+    s.mat.uniforms.uOpacity.value = cur + (dest - cur) * Math.min(1, dt * 5);
+    s.mesh.visible = s.mat.uniforms.uOpacity.value > 0.002;
+  });
+
+  const wireDest = (state.wall ? 1 : 0) * (state.section ? 0.35 : 1) * 0.085;
+  wallWireMat.opacity += (wireDest - wallWireMat.opacity) * Math.min(1, dt * 5);
+  wallWire.visible = wallWireMat.opacity > 0.002;
+
+  memDots.material.opacity = state.membrane ? 0.72 : 0;
+  memDots.visible = state.membrane;
+}
+
+function updateCytoplasm(dt) {
+  const arr = cytoGeo.attributes.position.array;
+  for (let i = 0; i < CYTO_N; i++) {
+    const bx = cytoBase[i * 3], by = cytoBase[i * 3 + 1], bz = cytoBase[i * 3 + 2];
+    const p = i * 0.37;
+    arr[i * 3] = bx + Math.sin(time * 0.55 + p) * 0.18;
+    arr[i * 3 + 1] = by + Math.cos(time * 0.72 + p * 1.3) * 0.18;
+    arr[i * 3 + 2] = bz + Math.sin(time * 0.63 + p * 0.7) * 0.18;
+  }
+  cytoGeo.attributes.position.needsUpdate = true;
+}
+
+function updateNucleoid(dt) {
+  nucGroup.rotation.x = Math.sin(time * 0.28) * 0.10;
+  nucGroup.rotation.y += dt * 0.035;
+  const pulse = 0.92 + 0.08 * Math.sin(time * 1.6);
+  nucMat.opacity = 0.92 * pulse;
+  nucGlow.material.opacity = 0.13 + 0.06 * Math.sin(time * 1.4);
+
+  plasmidGroup.children.forEach((m, i) => {
+    if (m.material && m.material.opacity !== undefined && m.isMesh) {
+      m.rotation.z += dt * (0.12 + i * 0.05);
+    }
+  });
+}
+
+function updateFlagella(dt) {
+  if (!state.flagella) return;
+  const fast = state.chemotaxis ? 1.9 : 1;
+  flagella.forEach((f, i) => {
+    let dir = 1;
+    if (state.chemotaxis) {
+      dir = Math.sin(time * 1.1 + i * 0.6) > -0.2 ? 1 : -1;
+    }
+    f.spin.rotation.x += dt * (5.2 * fast) * dir;
+    f.mat.opacity = 0.7 + 0.12 * Math.sin(time * 3 + f.phase);
+  });
+}
+
+function updateRibosomes(dt) {
+  riboGroup.rotation.x = Math.sin(time * 0.5) * 0.06;
+  const s = state.quorum ? 1 + 0.03 * Math.sin(time * 3.2) : 1;
+  riboGroup.scale.setScalar(s);
+}
+
+function updateSection(dt) {
+  sectionGroup.rotation.x = Math.sin(time * 0.4) * 0.05;
+}
+
+function updateFission(dt) {
+  if (!fis.active) return;
+  fis.t += dt;
+
+  if (fis.phase === 'pinch') {
+    const k = Math.min(fis.t / 2.4, 1);
+    fis.k = k;
+    body.scale.x = 1 + 0.38 * k;
+    septum.material.opacity = 0.15 + 0.7 * Math.sin(Math.PI * k);
+    septum.scale.setScalar((R + 1.2) * (1 - 0.80 * k) + 0.25);
+    if (k >= 1 && fis.t > 2.7) {
+      fis.phase = 'split';
+      fis.t = 0;
+      body.visible = false;
+      daughters.forEach(d => { d.visible = true; });
+    }
+  } else if (fis.phase === 'split') {
+    const k = Math.min(fis.t / 1.8, 1);
+    const e = 1 - Math.pow(1 - k, 2);
+    daughters.forEach((d, i) => {
+      const sgn = i === 0 ? 1 : -1;
+      d.position.x = sgn * (1.0 + e * 8.6);
+      d.scale.setScalar(0.55 + 0.45 * e);
+    });
+    if (k >= 1) {
+      fis.phase = 'hold';
+      fis.t = 0;
+      flashReadout('二分裂 · 一个母细胞 → 两个遗传相同的子细胞');
+    }
+  } else if (fis.phase === 'hold') {
+    if (fis.t > 1.8) { fis.phase = 'return'; fis.t = 0; }
+  } else {
+    const k = Math.min(fis.t / 1.1, 1);
+    daughters.forEach(d => d.scale.setScalar(Math.max(0.01, 1 - k)));
+    if (k >= 1) stopFission();
+  }
+}
+
+function updateReplication(dt) {
+  if (!state.replicate) return;
+  if (rep.p < 1) {
+    rep.p = Math.min(1, rep.p + dt * 0.17);
+    const total = dupGeoA.index.count;
+    const q = Math.floor((total * rep.p * 0.5) / 6) * 6;
+    dupGeoA.setDrawRange(0, q);
+    dupGeoB.setDrawRange(total - q, q);
+
+    const u = rep.p * 0.5;
+    forkA.position.copy(nucCurve.getPointAt(u % 1));
+    forkB.position.copy(nucCurve.getPointAt((1 - u) % 1));
+  } else {
+    rep.hold += dt;
+    if (rep.hold > 1.6) {
+      resetReplication();
+      flashReadout('DNA 复制完成 · 两个子代双链各含一条旧链');
+    }
+  }
+}
+
+function updateTranscription(dt) {
+  if (!state.transcribe) return;
+  trx.u += dt * 0.14;
+  if (trx.u > 1) {
+    resetTranscription();
+    return;
+  }
+  const p = nucCurve.getPointAt(trx.u);
+  polSprite.position.copy(p);
+
+  trx.timer += dt;
+  if (trx.timer > 0.035 && trx.count < MRNA_MAX) {
+    trx.timer = 0;
+    const i = trx.count;
+    mrnaPos[i * 3] = p.x + (Math.random() - 0.5) * 0.5 + trx.count * 0.012;
+    mrnaPos[i * 3 + 1] = p.y + 0.35 + Math.sin(trx.count * 0.35) * 0.55 - trx.count * 0.006;
+    mrnaPos[i * 3 + 2] = p.z + (Math.random() - 0.5) * 0.5;
+    trx.count++;
+    mrnaGeo.setDrawRange(0, trx.count);
+    mrnaGeo.attributes.position.needsUpdate = true;
+    mrnaGeo.computeBoundingSphere();
+  }
+}
+
+function updateAntibiotic(dt) {
+  if (!state.antibiotic) return;
+  ab.t += dt;
+  const pulse = 0.6 + 0.4 * Math.sin(time * 5.2);
+  abMolecules.forEach((m, i) => {
+    const k = THREE.MathUtils.clamp((ab.t - m.delay) / 1.1, 0, 1);
+    if (k <= 0) { m.mesh.visible = false; return; }
+    m.mesh.visible = true;
+    const e = 1 - Math.pow(1 - k, 2);
+    _v.copy(m.target).addScaledVector(m.normal, (1 - e) * 13);
+    m.mesh.position.copy(_v);
+    m.mesh.rotation.x += dt * 1.6;
+    m.mesh.rotation.y += dt * 2.1;
+    m.mat.emissiveIntensity = 0.5 + pulse * 0.9;
+    m.mesh.scale.setScalar(0.7 + 0.3 * pulse);
+  });
+  wallWireMat.opacity = 0.085 * (0.5 + 0.5 * Math.sin(time * 4.0));
+}
+
+function updateSpore(dt) {
+  if (!state.spore) {
+    if (sporeGroup.visible) {
+      sporeGroup.scale.multiplyScalar(Math.pow(0.02, dt));
+      if (sporeGroup.scale.x < 0.05) sporeGroup.visible = false;
+    }
+    return;
+  }
+  const s = sporeGroup.scale;
+  const dest = 1;
+  s.x += (dest - s.x) * Math.min(1, dt * 2.2);
+  s.y += (dest - s.y) * Math.min(1, dt * 2.2);
+  s.z += (dest - s.z) * Math.min(1, dt * 2.2);
+  sporeGlow.material.opacity = 0.35 + 0.18 * Math.sin(time * 1.8);
+}
+
+function updateChemotaxis(dt) {
+  if (!state.chemotaxis) return;
+  chemoDots.forEach(d => {
+    d.x -= d.v * dt;
+    if (d.x < -46) d.x = 46 + Math.random() * 26;
+    d.sprite.position.set(d.x, d.y + Math.sin(time * 0.8 + d.ph) * 0.6, d.z);
+    const fade = THREE.MathUtils.clamp((46 - Math.abs(d.x)) / 26, 0, 1);
+    d.sprite.material.opacity = 0.34 * fade;
+  });
+  cell.rotation.z = -0.15 + Math.sin(time * 0.9) * 0.035;
+}
+
+function updateQuorum(dt) {
+  if (!state.quorum) return;
+  quorumDots.forEach(d => {
+    d.a += dt * d.sp;
+    const r = d.rad * (0.85 + 0.15 * Math.sin(time * 0.6 + d.ph));
+    d.sprite.position.set(
+      Math.cos(d.a) * r * 1.5,
+      d.y + Math.sin(time * 0.5 + d.ph) * 1.2,
+      Math.sin(d.a) * r
+    );
+    d.sprite.material.opacity = 0.18 + 0.45 * (0.5 + 0.5 * Math.sin(time * 2.2 + d.ph));
+  });
+}
+
+function updateBiofilm(dt) {
+  shellMap.capsule.mat.userData.base = state.biofilm ? 0.17 : 0.10;
+  if (!state.biofilm) {
+    matrixDots.material.opacity += (0 - matrixDots.material.opacity) * Math.min(1, dt * 3);
+    neighborCells.forEach(g => {
+      g.scale.multiplyScalar(Math.pow(0.05, dt));
+    });
+    return;
+  }
+  matrixDots.material.opacity += (0.5 - matrixDots.material.opacity) * Math.min(1, dt * 2.4);
+  neighborCells.forEach(g => {
+    const s = g.scale.x + (1 - g.scale.x) * Math.min(1, dt * 2.2);
+    g.scale.setScalar(s);
+    g.rotation.y += dt * 0.05;
+  });
+}
+
+function updateEffects(dt) {
+  dust.rotation.y += dt * 0.004;
+  coreLight.intensity = 24 + Math.sin(time * 1.8) * 3;
+
+  const jp = 0.5 + 0.5 * Math.sin(time * 2.0);
+  nucGlow.scale.setScalar(8.4 + jp * 1.6);
+
+  flagGroup.position.y = Math.sin(time * 0.9) * 0.05;
+}
+
+function updateHighlight() {
+  const obj = selectedObj || hoveredObj;
+  if (!obj) { highlight.visible = false; return; }
+  obj.getWorldPosition(_v);
+  highlight.position.copy(_v);
+  highlight.lookAt(camera.position);
+  const b = bodyMesh.get(obj.userData.bodyId);
+  const r = b ? b.radius : 1;
+  const sc = Math.max(r * 2.4, 0.16);
+  highlight.scale.set(sc, sc, sc);
+  highlight.material.opacity = selectedObj ? 0.8 : 0.4;
+  highlight.visible = true;
+}
+
+/* ---------- 生长曲线 ---------- */
+const chartBox = document.getElementById('chart');
+const chartCanvas = document.getElementById('chart-canvas');
+const chartCtx = chartCanvas.getContext('2d');
+let chartW = 0, chartH = 0, chartAcc = 0;
+
+function sizeChart() {
+  const rect = chartCanvas.getBoundingClientRect();
+  if (!rect.width) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  chartW = rect.width;
+  chartH = rect.height;
+  chartCanvas.width = Math.round(rect.width * dpr);
+  chartCanvas.height = Math.round(rect.height * dpr);
+  chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function growthOD(t) {
+  if (t < 3) return 0.06 + t * 0.006;
+  if (t < 17) {
+    const k = (t - 3) / 14;
+    return 0.078 + 1.55 / (1 + Math.exp(-(k - 0.45) * 9.5));
+  }
+  const d = (t - 17) / 7;
+  return Math.max(0.12, 1.62 - d * 1.35);
+}
+
+function drawChart() {
+  if (!chartW) return;
+  const padL = 26, padR = 8, padT = 8, padB = 16;
+  const w = chartW, h = chartH;
+  const gx0 = padL, gx1 = w - padR, gy0 = padT, gy1 = h - padB;
+  const X = t => gx0 + (t / 24) * (gx1 - gx0);
+  const Y = v => gy1 - (v / 2.0) * (gy1 - gy0);
+
+  chartCtx.clearRect(0, 0, w, h);
+
+  /* 网格 */
+  chartCtx.strokeStyle = 'rgba(110,240,205,.10)';
+  chartCtx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = gy0 + ((gy1 - gy0) * i) / 4;
+    chartCtx.beginPath(); chartCtx.moveTo(gx0, y); chartCtx.lineTo(gx1, y); chartCtx.stroke();
+  }
+  for (let i = 0; i <= 6; i++) {
+    const x = gx0 + ((gx1 - gx0) * i) / 6;
+    chartCtx.beginPath(); chartCtx.moveTo(x, gy0); chartCtx.lineTo(x, gy1); chartCtx.stroke();
+  }
+
+  /* 分期底色 */
+  const phases = [
+    [0, 3, 'rgba(120,200,220,.06)'],
+    [3, 12, 'rgba(95,240,208,.09)'],
+    [12, 18, 'rgba(255,214,138,.07)'],
+    [18, 24, 'rgba(255,120,150,.06)']
+  ];
+  phases.forEach(p => {
+    chartCtx.fillStyle = p[2];
+    chartCtx.fillRect(X(p[0]), gy0, X(p[1]) - X(p[0]), gy1 - gy0);
+  });
+
+  /* 曲线 */
+  chartCtx.beginPath();
+  let first = true;
+  for (let i = 0; i <= 160; i++) {
+    const tt = (i / 160) * 24;
+    const px = X(tt), py = Y(growthOD(tt));
+    if (first) { chartCtx.moveTo(px, py); first = false; }
+    else chartCtx.lineTo(px, py);
+  }
+  const grad = chartCtx.createLinearGradient(gx0, 0, gx1, 0);
+  grad.addColorStop(0, '#4fe0b8');
+  grad.addColorStop(0.55, '#9fffe4');
+  grad.addColorStop(1, '#ffb07a');
+  chartCtx.strokeStyle = grad;
+  chartCtx.lineWidth = 1.8;
+  chartCtx.stroke();
+
+  /* 游标 */
+  const ct = (time * 0.55) % 24;
+  const cx = X(ct), cy = Y(growthOD(ct));
+  chartCtx.beginPath();
+  chartCtx.arc(cx, cy, 3.2, 0, TAU);
+  chartCtx.fillStyle = '#eafffb';
+  chartCtx.shadowColor = '#5ff0d0';
+  chartCtx.shadowBlur = 12;
+  chartCtx.fill();
+  chartCtx.shadowBlur = 0;
+
+  /* 轴标 */
+  chartCtx.fillStyle = 'rgba(140,200,196,.85)';
+  chartCtx.font = '9px "SF Mono", Consolas, monospace';
+  chartCtx.fillText('OD', 4, gy0 + 10);
+  chartCtx.fillText('0', 12, gy1 - 2);
+  chartCtx.fillText('24h', gx1 - 20, h - 3);
+}
+
+/* ---------- 主循环 ---------- */
+const clock = new THREE.Clock();
+const LOOP_SECONDS = 54;
+const cruisePts = [
+  new THREE.Vector3(2, 12, 36),
+  new THREE.Vector3(28, 8, 24),
+  new THREE.Vector3(36, -6, 2),
+  new THREE.Vector3(22, -15, -24),
+  new THREE.Vector3(-6, -8, -38),
+  new THREE.Vector3(-32, 6, -20),
+  new THREE.Vector3(-28, 14, 12)
+];
+const posCurve = new THREE.CatmullRomCurve3(cruisePts, true);
+const CRUISE_TARGET = new THREE.Vector3(0, -1.4, 0);
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const eff = state.paused ? 0 : dt * state.speed;
+  if (!state.paused) time += dt * state.speed;
+
+  updateShells(dt);
+  updateCytoplasm(eff);
+  updateNucleoid(eff);
+  updateFlagella(eff);
+  updateRibosomes(eff);
+  updateSection(eff);
+  updateFission(eff);
+  updateReplication(eff);
+  updateTranscription(eff);
+  updateAntibiotic(eff);
+  updateSpore(eff);
+  updateChemotaxis(eff);
+  updateQuorum(eff);
+  updateBiofilm(eff);
+  updateEffects(eff);
+
+  if (!state.chemotaxis) {
+    cell.rotation.z += (-0.15 - cell.rotation.z) * Math.min(1, dt * 2);
+  }
+
+  if (state.mode === 'cruise') {
+    t = (t + eff / LOOP_SECONDS) % 1;
+    camera.position.copy(posCurve.getPointAt(t));
+    camera.lookAt(CRUISE_TARGET);
+  } else {
+    if (followTarget) {
+      followTarget.getWorldPosition(_v3);
+      controls.target.lerp(_v3, 0.08);
+    } else {
+      controls.target.lerp(ORIGIN, 0.05);
+    }
+    controls.update();
+  }
+
+  allLabels.forEach(l => {
+    l.getWorldPosition(_v3);
+    const d = _v3.distanceTo(camera.position);
+    const need = l.userData.need ? l.userData.need() : true;
+    l.visible = state.labels && need && d > 2.4;
+    const s = THREE.MathUtils.clamp(d * 0.015, 0.3, 3.0);
+    l.scale.set(l.userData.aspect * s, s, 1);
+  });
+
+  updateHighlight();
+
+  if (state.growth) {
+    chartAcc += dt;
+    if (chartAcc > 0.08) {
+      chartAcc = 0;
+      drawChart();
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+/* ---------- 启动 ---------- */
+applyGram();
+dust.visible = state.bg;
+writeReadout();
+sizeChart();
+animate();
+
+setTimeout(() => {
+  const ld = document.getElementById('loader');
+  if (ld) ld.classList.add('hide');
+}, 400);
+</script>
+</body>
+</html>

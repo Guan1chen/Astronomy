@@ -1,0 +1,2221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>核子 3D · 质子与中子</title>
+<link rel="icon" href="data:," />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; color: #d8ecff; }
+  canvas { display: block; }
+
+  :root {
+    --cyan: #5fd8ff;
+    --amber: #ffb066;
+    --soft: #9fc4dd;
+    --line: rgba(110, 200, 255, .22);
+  }
+
+  .vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(ellipse at center,
+      rgba(0,0,0,0) 44%,
+      rgba(2,8,20,0.46) 78%,
+      rgba(0,0,0,0.92) 100%);
+  }
+
+  .hud { position: fixed; z-index: 6; pointer-events: none; text-shadow: 0 2px 16px rgba(0,0,0,.95); }
+  .hud.tl { top: 22px; left: 28px; }
+  .hud.tr { top: 24px; right: 28px; text-align: right; }
+  .hud h1 { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #eefaff; }
+  .hud .sub { margin-top: 6px; font-size: 12.5px; letter-spacing: .7px; opacity: .80; color: #a8cfe8; }
+  .hud .hint { font-size: 11px; letter-spacing: .45px; opacity: .58; line-height: 1.72; color: #8fb4cc; }
+
+  .charges { margin-top: 10px; display: flex; gap: 14px; font-size: 11px; letter-spacing: .1em; color: #9fc4dd; }
+  .charges span { display: inline-flex; align-items: center; gap: 6px; }
+  .charges i {
+    width: 7px; height: 7px; border-radius: 50%; display: inline-block;
+    box-shadow: 0 0 10px currentColor;
+  }
+
+  .readout {
+    position: fixed; top: 24px; left: 50%; z-index: 8;
+    transform: translate(-50%, -12px) scale(.96);
+    min-width: 320px; padding: 10px 18px 11px;
+    border: 1px solid rgba(110,205,255,.38);
+    border-radius: 14px;
+    background: rgba(6,16,30,.78);
+    color: #cfe9ff; font-size: 11px; letter-spacing: .1em;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 0 34px rgba(70,170,255,.2);
+    opacity: 0; pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .readout.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .readout .ro-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .readout .ro-name { font-size: 13px; font-weight: 600; color: #eaf7ff; letter-spacing: .05em; }
+  .readout .ro-val { font-size: 12px; color: #9fe4ff; letter-spacing: .04em; }
+  .readout .ro-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: #7fe0ff;
+    box-shadow: 0 0 12px #5fd8ff; display: inline-block; margin-right: 8px;
+    animation: roPulse .95s ease-in-out infinite alternate;
+  }
+  @keyframes roPulse { from { opacity: .35; transform: scale(.8); } to { opacity: 1; transform: scale(1.3); } }
+  .readout .ro-sub { margin-top: 7px; font-size: 10.5px; letter-spacing: .06em; color: #86aecb; }
+  .readout .ro-track { margin-top: 8px; height: 2px; border-radius: 2px; background: rgba(120,190,255,.16); overflow: hidden; }
+  .readout .ro-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #3d8cff, #9fe4ff); transition: width .4s ease; }
+
+  /* 左下角控制台：27 个操作键，9 列 x 3 行 */
+  .controls {
+    position: fixed; left: 22px; bottom: 20px; z-index: 30;
+    display: grid; grid-template-columns: repeat(9, minmax(0, 1fr));
+    gap: 6px; width: min(690px, calc(100vw - 410px));
+  }
+  button.ctl {
+    appearance: none; padding: 7px 2px 6px; border-radius: 9px;
+    border: 1px solid rgba(90,170,230,.22);
+    background: rgba(6,16,32,.74);
+    color: #cfe2f5; font-size: 10px; letter-spacing: .02em;
+    cursor: pointer; backdrop-filter: blur(10px);
+    transition: all .22s ease; font-family: inherit;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    white-space: nowrap;
+  }
+  button.ctl:hover {
+    border-color: rgba(120,215,255,.62);
+    background: rgba(14,46,78,.92);
+    box-shadow: 0 0 20px rgba(70,160,230,.24);
+  }
+  button.ctl.on {
+    border-color: rgba(150,230,255,.72);
+    background: rgba(24,76,118,.55);
+    color: #f0faff;
+  }
+  button.ctl kbd {
+    padding: 0 5px; border-radius: 4px;
+    border: 1px solid rgba(130,205,245,.24);
+    background: rgba(170,225,255,.06);
+    font-size: 8.5px; letter-spacing: 0; color: #8fb8d8;
+    font-family: inherit; line-height: 1.3;
+  }
+  button.ctl.on kbd { color: #c8ecff; border-color: rgba(150,225,255,.42); }
+
+  .panel {
+    position: fixed; right: 22px; bottom: 20px; z-index: 30;
+    width: 356px; max-width: calc(100vw - 52px);
+    max-height: calc(100vh - 60px); overflow-y: auto;
+    padding: 18px 22px 20px;
+    border: 1px solid rgba(100,190,255,.24);
+    border-radius: 16px;
+    background: linear-gradient(160deg, rgba(6,20,38,.95), rgba(2,7,15,.92));
+    backdrop-filter: blur(14px);
+    box-shadow: 0 22px 60px rgba(0,0,0,.62);
+    opacity: 0; transform: translateY(18px); pointer-events: none;
+    transition: opacity .4s ease, transform .45s cubic-bezier(.2,.8,.2,1);
+  }
+  .panel.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  .panel .eyebrow { font-size: 10px; letter-spacing: .24em; color: #6fb0d8; text-transform: uppercase; }
+  .panel h2 { margin-top: 8px; font-size: 20px; font-weight: 600; letter-spacing: .05em; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 12px currentColor; flex: none; }
+  .panel p { margin-top: 11px; font-size: 12.5px; line-height: 1.78; color: #d2e6f5; }
+  .panel .close {
+    position: absolute; top: 10px; right: 12px; cursor: pointer;
+    width: 22px; height: 22px; line-height: 22px; text-align: center;
+    color: #6fb0d8; font-size: 16px; border-radius: 50%; transition: all .2s ease;
+  }
+  .panel .close:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .facts {
+    margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px;
+    padding-top: 12px; border-top: 1px solid rgba(100,190,255,.16);
+  }
+  .facts .fk { font-size: 10px; letter-spacing: .1em; color: #6fb0d8; }
+  .facts .fv { display: block; margin-top: 4px; font-size: 12px; font-weight: 500; color: #eef6ff; }
+
+  .chart {
+    position: fixed; right: 22px; top: 150px; z-index: 26;
+    width: 306px; padding: 12px 14px 10px;
+    border: 1px solid rgba(100,195,255,.24);
+    border-radius: 14px;
+    background: rgba(5,16,30,.86);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 18px 46px rgba(0,0,0,.5);
+    opacity: 0; transform: translateX(14px); pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .chart.show { opacity: 1; transform: translateX(0); }
+  .chart .ct { font-size: 10px; letter-spacing: .2em; color: #6fb0d8; text-transform: uppercase; }
+  .chart canvas { display: block; width: 100%; height: 150px; margin-top: 6px; }
+  .chart .cf { margin-top: 4px; font-size: 10px; letter-spacing: .04em; color: #8fb4cc; line-height: 1.6; }
+
+  .loader {
+    position: fixed; inset: 0; z-index: 20; display: flex;
+    align-items: center; justify-content: center;
+    background: #000; color: #8fc0e8; font-size: 15px; letter-spacing: 4px;
+    transition: opacity .8s ease;
+  }
+  .loader.hide { opacity: 0; pointer-events: none; }
+
+  @media (max-width: 1320px) { .hud.tr { display: none; } }
+  @media (max-width: 1200px) { .readout { top: 96px; } }
+  @media (max-width: 1140px) {
+    .controls { width: calc(100vw - 410px); }
+    button.ctl { font-size: 9px; padding: 6px 1px 5px; }
+  }
+  @media (max-width: 900px) {
+    .controls { width: calc(100vw - 44px); grid-template-columns: repeat(5, minmax(0,1fr)); bottom: 12px; left: 12px; }
+    .panel { left: 12px; right: 12px; bottom: 12px; width: auto; }
+    .chart { display: none; }
+    .readout { top: 82px; min-width: 250px; }
+    .hud.tl h1 { font-size: 18px; }
+    .hud.tl .sub:nth-child(3) { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="vignette"></div>
+
+<div class="hud tl">
+  <h1>核子 · 质子与中子</h1>
+  <div class="sub">NUCLEON · 质子 uud / 中子 udd · 由剩余强相互作用束缚成原子核</div>
+  <div class="sub" style="opacity:.45">※ 场景按 1 单位 ≈ 0.5 fm 示意；核子表面、介子云与内部夸克为概念化可视化</div>
+  <div class="charges">
+    <span style="color:#ff9a3c"><i></i>质子 p · +1e</span>
+    <span style="color:#35c4ff"><i></i>中子 n · 0e</span>
+    <span style="color:#c0a8ff"><i></i>介子 π · 传递核力</span>
+  </div>
+</div>
+
+<div class="hud tr">
+  <div class="hint">拖拽旋转 · 滚轮缩放 · 点击核子查看档案</div>
+  <div class="hint" style="opacity:.45">␣ 暂停 · S 速度 · V 视角 · R 重置 · L 标签 · I 档案 · B 星空 · Z 镜头 · N 质子⇄中子</div>
+  <div class="hint" style="opacity:.45">Q 内部夸克 · E 色荷 · G 胶子 · D 自旋 · U 磁矩 · X 介子云 · P 核力场 · W 结合能 · K 氘核</div>
+  <div class="hint" style="opacity:.45">H β⁻衰变 · J β⁺衰变 · O 中微子 · F 核聚变 · C 核裂变 · Y 幻数壳层 · A 同位素 · M 质量亏损 · T 半衰期</div>
+</div>
+
+<div class="readout show" id="readout">
+  <div class="ro-row">
+    <span class="ro-name"><span class="ro-dot"></span><span id="ro-name">氘核 · p + n</span></span>
+    <span class="ro-val" id="ro-val">电荷 +1 e</span>
+  </div>
+  <div class="ro-sub" id="ro-sub">剩余强相互作用 · π 介子交换把核子束缚在 ≈ 2 fm 内</div>
+  <div class="ro-track"><div class="ro-fill" id="ro-fill"></div></div>
+</div>
+
+<div class="controls" id="controls">
+  <button class="ctl" id="btn-pause">暂停<kbd>␣</kbd></button>
+  <button class="ctl" id="btn-speed">速度 ×1<kbd>S</kbd></button>
+  <button class="ctl" id="btn-view">自由视角<kbd>V</kbd></button>
+  <button class="ctl" id="btn-reset">重置<kbd>R</kbd></button>
+  <button class="ctl on" id="btn-labels">标签<kbd>L</kbd></button>
+  <button class="ctl" id="btn-info">档案<kbd>I</kbd></button>
+  <button class="ctl on" id="btn-bg">星空<kbd>B</kbd></button>
+  <button class="ctl" id="btn-zoom">镜头<kbd>Z</kbd></button>
+  <button class="ctl" id="btn-flip">质子⇄中子<kbd>N</kbd></button>
+
+  <button class="ctl" id="btn-internal">内部夸克<kbd>Q</kbd></button>
+  <button class="ctl on" id="btn-color">色荷<kbd>E</kbd></button>
+  <button class="ctl" id="btn-gluon">胶子<kbd>G</kbd></button>
+  <button class="ctl" id="btn-spin">自旋<kbd>D</kbd></button>
+  <button class="ctl" id="btn-moment">磁矩<kbd>U</kbd></button>
+  <button class="ctl" id="btn-pion">介子云<kbd>X</kbd></button>
+  <button class="ctl on" id="btn-force">核力场<kbd>P</kbd></button>
+  <button class="ctl" id="btn-binding">结合能<kbd>W</kbd></button>
+  <button class="ctl on" id="btn-deuteron">氘核<kbd>K</kbd></button>
+
+  <button class="ctl" id="btn-betaMinus">β⁻衰变<kbd>H</kbd></button>
+  <button class="ctl" id="btn-betaPlus">β⁺衰变<kbd>J</kbd></button>
+  <button class="ctl" id="btn-neutrino">中微子<kbd>O</kbd></button>
+  <button class="ctl" id="btn-fusion">核聚变<kbd>F</kbd></button>
+  <button class="ctl" id="btn-fission">核裂变<kbd>C</kbd></button>
+  <button class="ctl" id="btn-shellMagic">幻数壳层<kbd>Y</kbd></button>
+  <button class="ctl" id="btn-isotope">同位素<kbd>A</kbd></button>
+  <button class="ctl" id="btn-massdef">质量亏损<kbd>M</kbd></button>
+  <button class="ctl" id="btn-halflife">半衰期<kbd>T</kbd></button>
+</div>
+
+<aside class="chart" id="chart">
+  <div class="ct" id="chart-title">核力势 V(r)</div>
+  <canvas id="chart-canvas"></canvas>
+  <div class="cf" id="chart-foot">V(r) ≈ −g² e^(−r/r₀) / r · 单π交换势</div>
+</aside>
+
+<aside class="panel" id="panel">
+  <span class="close" id="panel-close">×</span>
+  <div class="eyebrow" id="p-unit">粒子档案</div>
+  <h2><span class="dot" id="p-dot"></span><span id="p-name"></span></h2>
+  <p id="p-desc"></p>
+  <div class="facts" id="p-facts"></div>
+</aside>
+
+<div class="loader" id="loader">正在进入原子核…</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* =========================================================
+   核子 3D — 质子与中子的强相互作用可视化
+   - 质子 uud / 中子 udd，由 π 介子交换产生的剩余强相互作用束缚
+   - 27 个操作键：通用控制 / 结构与场 / 核现象
+   ========================================================= */
+
+const TAU = Math.PI * 2;
+const UP = new THREE.Vector3(0, 1, 0);
+const ORIGIN = new THREE.Vector3(0, 0, 0);
+
+/* ---------- 场景 ---------- */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x02040a);
+
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 3000);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  sizeChart();
+});
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.rotateSpeed = 0.7;
+controls.minDistance = 6;
+controls.maxDistance = 260;
+controls.enabled = false;
+
+scene.add(new THREE.AmbientLight(0x22364e, 1.0));
+const coreLight = new THREE.PointLight(0xbfe8ff, 30, 160, 1.4);
+coreLight.position.set(0, 8, 14);
+scene.add(coreLight);
+const rimLight = new THREE.PointLight(0x5f9dff, 22, 160, 1.5);
+rimLight.position.set(-16, -12, -12);
+scene.add(rimLight);
+
+/* ---------- 画布纹理工具 ---------- */
+function makeCanvas(size) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  return c;
+}
+
+function glowTexture() {
+  const c = makeCanvas(256);
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0.00, 'rgba(255,255,255,1)');
+  g.addColorStop(0.16, 'rgba(255,255,255,0.92)');
+  g.addColorStop(0.38, 'rgba(255,255,255,0.34)');
+  g.addColorStop(0.70, 'rgba(255,255,255,0.08)');
+  g.addColorStop(1.00, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const GLOW_TEX = glowTexture();
+
+function glowSprite(scale, colorHex, opacity = 1) {
+  const m = new THREE.SpriteMaterial({
+    map: GLOW_TEX, color: colorHex, transparent: true, opacity,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true
+  });
+  const s = new THREE.Sprite(m);
+  s.scale.set(scale, scale, 1);
+  return s;
+}
+
+/* ---------- 动态文字标签 ---------- */
+const LABEL_FONT = 'bold 34px "Microsoft YaHei","PingFang SC","Segoe UI",sans-serif';
+const allLabels = [];
+function makeLabel(text, color, need) {
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex, transparent: true, depthTest: false, depthWrite: false
+  }));
+  sprite.renderOrder = 900;
+  let current = color;
+
+  function draw(txt) {
+    ctx.font = LABEL_FONT;
+    const pad = 22, h = 62;
+    const w = Math.ceil(ctx.measureText(txt).width) + pad * 2;
+    canvas.width = w; canvas.height = h;
+    ctx.font = LABEL_FONT;
+    ctx.textBaseline = 'middle';
+    const r = 12;
+    ctx.fillStyle = 'rgba(4,12,24,0.66)';
+    ctx.beginPath();
+    ctx.moveTo(r, 0); ctx.lineTo(w - r, 0);
+    ctx.quadraticCurveTo(w, 0, w, r); ctx.lineTo(w, h - r);
+    ctx.quadraticCurveTo(w, h, w - r, h); ctx.lineTo(r, h);
+    ctx.quadraticCurveTo(0, h, 0, h - r); ctx.lineTo(0, r);
+    ctx.quadraticCurveTo(0, 0, r, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = current; ctx.globalAlpha = 0.52; ctx.lineWidth = 1; ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = current;
+    ctx.fillText(txt, pad, h / 2);
+    tex.needsUpdate = true;
+    sprite.userData.aspect = w / h;
+  }
+
+  draw(text);
+  sprite.userData.setText = (txt, col) => {
+    if (col) current = col;
+    draw(txt);
+  };
+  sprite.userData.need = need || null;
+  allLabels.push(sprite);
+  return sprite;
+}
+
+/* ---------- 星场 ---------- */
+function starfield() {
+  const n = 4200;
+  const pos = new Float32Array(n * 3);
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const u = Math.random(), v = Math.random();
+    const theta = TAU * u, phi = Math.acos(2 * v - 1);
+    const r = 260 + Math.random() * 780;
+    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    pos[i * 3 + 2] = r * Math.cos(phi);
+    const b = 0.5 + Math.random() * 0.5;
+    const tint = Math.random();
+    col[i * 3] = b * (tint > 0.75 ? 1.0 : 0.86);
+    col[i * 3 + 1] = b * (tint > 0.4 ? 0.95 : 0.9);
+    col[i * 3 + 2] = b * (tint < 0.3 ? 0.9 : 1.0);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({
+    size: 1.6, vertexColors: true, transparent: true,
+    opacity: 0.92, sizeAttenuation: true, depthWrite: false
+  }));
+}
+const stars = starfield();
+scene.add(stars);
+
+/* ---------- 交互状态 ---------- */
+const state = {
+  paused: false,
+  speed: 1,
+  mode: 'cruise',
+  labels: true,
+  bg: true,
+  internal: false,
+  color: true,
+  gluon: false,
+  spin: false,
+  moment: false,
+  pion: false,
+  force: true,
+  chartMode: 'none',
+  neutrino: false,
+  shellMagic: false,
+  massdef: false
+};
+
+let time = 0;
+let zoomStep = 0;
+let selectedId = null;
+let hoveredId = null;
+let selectedObj = null;
+let hoveredObj = null;
+let followTarget = null;
+let cruiseLook = ORIGIN.clone();
+let t = 0;
+
+/* ---------- 核素组成 ---------- */
+const R_N = 1.55;
+const P_HEX = 0xff9a3c;
+const N_HEX = 0x35c4ff;
+const P_TEX = '#ffcf9a';
+const N_TEX = '#9fe8ff';
+const QCOL = [0xff5470, 0x4fe89a, 0x5b9dff];
+const QTEX = ['#ff8fa3', '#8dffc4', '#9cc6ff'];
+const FLAVOR = { p: ['u', 'u', 'd'], n: ['u', 'd', 'd'] };
+const CHARGE = { u: '+2/3', d: '-1/3' };
+
+const COMP = {
+  p:   { name: '质子',   en: 'PROTON',    types: ['p'],                    pos: [[0, 0, 0]] },
+  D:   { name: '氘核',   en: 'DEUTERON',  types: ['p', 'n'],                pos: [[-3.15, 0, 0], [3.15, 0, 0]] },
+  T:   { name: '氚核',   en: 'TRITIUM',   types: ['p', 'n', 'n'],           pos: [[0, 3.5, 0], [-3.05, -1.75, 0], [3.05, -1.75, 0]] },
+  He3: { name: '氦-3',   en: 'HELIUM-3',  types: ['p', 'p', 'n'],           pos: [[0, 3.5, 0], [-3.05, -1.75, 0], [3.05, -1.75, 0]] },
+  He4: { name: '氦-4',   en: 'ALPHA',     types: ['p', 'p', 'n', 'n'],      pos: [[1.98, 1.98, 1.98], [-1.98, -1.98, 1.98], [-1.98, 1.98, -1.98], [1.98, -1.98, -1.98]] }
+};
+const COMP_ORDER = ['p', 'D', 'T', 'He3', 'He4'];
+let compKey = 'D';
+
+/* ---------- 核子组 ---------- */
+const nucleusGroup = new THREE.Group();
+scene.add(nucleusGroup);
+
+/* 核子表面辉光壳 */
+function nucleonShellMat(hex) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(hex) },
+      uOpacity: { value: 0.55 },
+      uTime: { value: 0 }
+    },
+    vertexShader: `
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vN;
+      varying vec3 vV;
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      uniform float uTime;
+      void main() {
+        float fres = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
+        float band = 0.5 + 0.5 * sin(vN.y * 14.0 + uTime * 0.8);
+        float a = uOpacity * (0.16 + fres * 1.55) * (0.84 + band * 0.16);
+        gl_FragColor = vec4(uColor, a);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+}
+
+/* 自旋箭头 */
+function buildSpinArrow(hex) {
+  const outer = new THREE.Group();
+  const inner = new THREE.Group();
+  inner.rotation.z = -Math.PI / 2 + 0.42;
+  const mat = new THREE.MeshBasicMaterial({
+    color: hex, transparent: true, opacity: 0.85,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.5, 8), mat);
+  shaft.position.y = 0.75;
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.46, 12), mat);
+  head.position.y = 1.72;
+  const tip = glowSprite(1.2, 0xdff0ff, 0.5);
+  tip.position.y = 1.72;
+  inner.add(shaft, head, tip);
+  outer.add(inner);
+  return { group: outer, inner, mat };
+}
+
+/* 磁矩示意：环 + 矢量 */
+function buildMoment(hex) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({
+    color: hex, transparent: true, opacity: 0.55,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  for (let k = 0; k < 2; k++) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.05 + k * 0.28, 0.014, 6, 96), mat);
+    ring.rotation.x = Math.PI / 2;
+    ring.rotation.y = k * Math.PI / 3;
+    group.add(ring);
+  }
+  const arrow = buildSpinArrow(hex);
+  arrow.group.scale.setScalar(0.62);
+  group.add(arrow.group);
+  group.userData.arrow = arrow;
+  return group;
+}
+
+/* ---------- 核子池（最多 4 个） ---------- */
+const nucleons = [];
+const clickable = [];
+
+function createNucleon(i) {
+  const group = new THREE.Group();
+  group.visible = false;
+  group.scale.setScalar(0.001);
+  nucleusGroup.add(group);
+
+  const inner = new THREE.Group();
+  group.add(inner);
+
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: P_HEX, emissive: P_HEX, emissiveIntensity: 0.28,
+    roughness: 0.42, metalness: 0.08,
+    transparent: true, opacity: 0.94
+  });
+  const core = new THREE.Mesh(new THREE.SphereGeometry(R_N, 48, 48), coreMat);
+  core.userData.bodyId = 'proton';
+  core.userData.radius = R_N;
+  clickable.push(core);
+  inner.add(core);
+
+  const shellMat = nucleonShellMat(P_HEX);
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(R_N * 1.04, 48, 48), shellMat);
+  inner.add(shell);
+
+  const glow = glowSprite(R_N * 5.4, P_HEX, 0.5);
+  inner.add(glow);
+
+  const label = makeLabel('质子 p · +1e', P_TEX);
+  label.position.y = R_N + 1.05;
+  group.add(label);
+
+  /* 内部夸克 */
+  const quarks = [];
+  for (let k = 0; k < 3; k++) {
+    const qm = new THREE.Mesh(
+      new THREE.SphereGeometry(0.42, 20, 20),
+      new THREE.MeshStandardMaterial({
+        color: QCOL[k], emissive: QCOL[k], emissiveIntensity: 1.0,
+        roughness: 0.3, metalness: 0.1, transparent: true, opacity: 1
+      })
+    );
+    const qg = glowSprite(2.2, QCOL[k], 0.75);
+    qm.add(qg);
+
+    const lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    const lineMat = new THREE.LineBasicMaterial({
+      color: QCOL[k], transparent: true, opacity: 0.55,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const line = new THREE.Line(lineGeo, lineMat);
+    line.visible = false;
+    inner.add(line);
+    inner.add(qm);
+    quarks.push({ mesh: qm, glow: qg, line, lineMat, phase: Math.random() * TAU, hex: QCOL[k] });
+  }
+
+  const spin = buildSpinArrow(0xdff0ff);
+  spin.group.scale.setScalar(0.72);
+  spin.group.position.y = 0.1;
+  spin.group.visible = false;
+  inner.add(spin.group);
+
+  const moment = buildMoment(0xffd39f);
+  moment.visible = false;
+  inner.add(moment);
+
+  const momentLabel = makeLabel('μ = +2.79 μN', '#ffd39f', () => state.moment);
+  momentLabel.position.y = -R_N - 0.85;
+  group.add(momentLabel);
+
+  return {
+    i, group, inner, core, coreMat, shell, shellMat, glow, label,
+    quarks, spin, moment, momentLabel,
+    type: 'p',
+    active: false,
+    targetScale: 0,
+    colorTarget: new THREE.Color(P_HEX),
+    base: new THREE.Vector3(),
+    phase: Math.random() * TAU
+  };
+}
+
+for (let i = 0; i < 4; i++) nucleons.push(createNucleon(i));
+
+/* ---------- 刷新核子外观 ---------- */
+function flavorString(type) { return FLAVOR[type].join(''); }
+
+function refreshNucleon(nu) {
+  const isP = nu.type === 'p';
+  nu.colorTarget.setHex(isP ? P_HEX : N_HEX);
+
+  const cTint = isP ? QTEX[0] : QTEX[2];
+  nu.label.userData.setText(
+    (isP ? '质子 p' : '中子 n') + ' · ' + flavorString(nu.type),
+    isP ? P_TEX : N_TEX
+  );
+
+  nu.quarks.forEach((q, k) => {
+    const flav = FLAVOR[nu.type][k];
+    const hex = state.color ? QCOL[k] : 0xcfe0f5;
+    q.hex = hex;
+    q.mesh.material.color.setHex(hex);
+    q.mesh.material.emissive.setHex(hex);
+    q.mesh.material.emissiveIntensity = state.color ? (flav === 'd' ? 0.62 : 0.85) : 0.35;
+    q.glow.material.color.setHex(hex);
+    q.lineMat.color.setHex(hex);
+  });
+
+  nu.core.userData.bodyId = isP ? 'proton' : 'neutron';
+  nu.momentLabel.userData.setText(
+    isP ? 'μ_p = +2.79 μN' : 'μ_n = −1.91 μN',
+    isP ? '#ffd39f' : '#9fe8ff'
+  );
+  nu.moment.rotation.z = isP ? 0 : Math.PI;
+}
+
+/* ---------- 切换核素组成 ---------- */
+function setComposition(key) {
+  if (!COMP[key]) return;
+  compKey = key;
+  const c = COMP[key];
+  nucleons.forEach((nu, i) => {
+    if (i < c.types.length) {
+      nu.active = true;
+      nu.type = c.types[i];
+      nu.base.set(c.pos[i][0], c.pos[i][1], c.pos[i][2]);
+      nu.group.visible = true;
+      nu.targetScale = 1;
+    } else {
+      nu.active = false;
+      nu.targetScale = 0;
+    }
+    refreshNucleon(nu);
+  });
+  nucleusGroup.rotation.set(0, 0, 0);
+  applyColorMode();
+  writeReadout();
+}
+
+function flipTypes() {
+  nucleons.forEach(nu => {
+    if (!nu.active) return;
+    nu.type = nu.type === 'p' ? 'n' : 'p';
+    refreshNucleon(nu);
+  });
+  applyColorMode();
+  writeReadout();
+  flashReadout('质子与中子互换 · uud ⇄ udd 的价夸克组成对调');
+}
+
+function applyColorMode() {
+  nucleons.forEach(nu => {
+    if (!nu.active) return;
+    refreshNucleon(nu);
+  });
+}
+
+/* ---------- 核力场连线 ---------- */
+const forceLines = [];
+for (let i = 0; i < 6; i++) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(21 * 3), 3));
+  const mat = new THREE.LineBasicMaterial({
+    color: 0xc0a8ff, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const line = new THREE.Line(geo, mat);
+  nucleusGroup.add(line);
+  forceLines.push({ line, mat, geo });
+}
+
+/* 交换介子光点 */
+const exchangePions = [];
+for (let i = 0; i < 10; i++) {
+  const sp = glowSprite(1.15, 0xc0a8ff, 0.85);
+  sp.visible = false;
+  nucleusGroup.add(sp);
+  exchangePions.push({ sp, u: Math.random(), speed: 0.35 + Math.random() * 0.25 });
+}
+
+/* ---------- 介子云 ---------- */
+const cloudPions = [];
+for (let i = 0; i < 34; i++) {
+  const sp = glowSprite(0.7, 0xc0a8ff, 0);
+  sp.visible = false;
+  nucleusGroup.add(sp);
+  cloudPions.push({
+    sp, life: 0, max: 1,
+    pos: new THREE.Vector3(),
+    dir: new THREE.Vector3(),
+    color: 0xc0a8ff
+  });
+}
+let cloudTimer = 0;
+
+/* ---------- 高亮环 ---------- */
+const highlight = new THREE.Mesh(
+  new THREE.RingGeometry(1, 1.16, 48),
+  new THREE.MeshBasicMaterial({
+    color: 0xffe6b0, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false
+  })
+);
+highlight.visible = false;
+scene.add(highlight);
+
+/* ---------- 幻数壳层 ---------- */
+const magicGroup = new THREE.Group();
+magicGroup.visible = false;
+scene.add(magicGroup);
+{
+  const MAGIC = [2, 8, 20, 28, 50, 82, 126];
+  MAGIC.forEach((n, i) => {
+    const r = 4.6 + i * 1.55;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(r, 0.018, 6, 160),
+      new THREE.MeshBasicMaterial({
+        color: 0x7fd8ff, transparent: true, opacity: 0.34,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    );
+    magicGroup.add(ring);
+
+    const lb = makeLabel(String(n), '#bfefff', () => state.shellMagic);
+    lb.position.set(r, 0.0, 0);
+    magicGroup.add(lb);
+  });
+  const head = makeLabel('核壳层 · 幻数 2 8 20 28 50 82 126', '#bfefff', () => state.shellMagic);
+  head.position.set(0, 4.6 + 6 * 1.55 + 1.8, 0);
+  magicGroup.add(head);
+}
+
+/* ---------- 质量亏损示意 ---------- */
+const massdefGroup = new THREE.Group();
+massdefGroup.visible = false;
+scene.add(massdefGroup);
+{
+  const R1 = 13.2;
+  const full = new THREE.Mesh(
+    new THREE.TorusGeometry(R1, 0.14, 8, 180, TAU * 0.94),
+    new THREE.MeshBasicMaterial({
+      color: 0x5fd8ff, transparent: true, opacity: 0.65,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  full.rotation.x = -Math.PI / 2;
+  massdefGroup.add(full);
+
+  const wrap = new THREE.Group();
+  wrap.rotation.y = -TAU * 0.94;
+  const gap = new THREE.Mesh(
+    new THREE.TorusGeometry(R1, 0.2, 8, 40, TAU * 0.06),
+    new THREE.MeshBasicMaterial({
+      color: 0xffce74, transparent: true, opacity: 0.95,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    })
+  );
+  gap.rotation.x = -Math.PI / 2;
+  wrap.add(gap);
+  massdefGroup.add(wrap);
+
+  const l1 = makeLabel('自由核子质量总和 100%', '#9fe8ff', () => state.massdef);
+  l1.position.set(R1 + 3.2, 0.4, 0);
+  massdefGroup.add(l1);
+
+  const l2 = makeLabel('质量亏损 → 结合能 E = Δmc²（示意放大）', '#ffd88f', () => state.massdef);
+  l2.position.set(0, -3.2, R1 * 0.66);
+  massdefGroup.add(l2);
+}
+
+/* ---------- 通用爆发粒子池 ---------- */
+const bursts = [];
+for (let i = 0; i < 190; i++) {
+  const sp = glowSprite(1, 0xffffff, 1);
+  sp.visible = false;
+  scene.add(sp);
+  bursts.push({ sp, vel: new THREE.Vector3(), life: 0, max: 1, size: 1, drag: 0.99 });
+}
+let burstCursor = 0;
+
+function spawnBurst(pos, colorHex, count, spdMin, spdMax, sizeMin, sizeMax, lifeMin, lifeMax, biasDir, spread) {
+  for (let k = 0; k < count; k++) {
+    const p = bursts[burstCursor % bursts.length];
+    burstCursor++;
+    const dir = new THREE.Vector3(
+      Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5
+    ).normalize();
+    if (biasDir) dir.multiplyScalar(spread || 0.16).add(biasDir).normalize();
+    const spd = spdMin + Math.random() * (spdMax - spdMin);
+    p.vel.copy(dir).multiplyScalar(spd);
+    p.sp.position.copy(pos);
+    p.sp.material.color.setHex(colorHex);
+    p.sp.material.opacity = 1;
+    p.size = sizeMin + Math.random() * (sizeMax - sizeMin);
+    p.max = lifeMin + Math.random() * (lifeMax - lifeMin);
+    p.life = p.max;
+    p.drag = 0.985;
+    p.sp.visible = true;
+  }
+}
+
+function updateBursts(dt) {
+  for (const p of bursts) {
+    if (!p.sp.visible) continue;
+    p.life -= dt;
+    if (p.life <= 0) { p.sp.visible = false; continue; }
+    p.sp.position.addScaledVector(p.vel, dt);
+    const k = 1 - p.life / p.max;
+    p.vel.multiplyScalar(Math.pow(p.drag, dt * 60));
+    p.sp.material.opacity = Math.pow(1 - k, 1.3) * 0.92;
+    const s = p.size * (0.7 + 0.5 * k);
+    p.sp.scale.set(s, s, 1);
+  }
+}
+
+function setGroupOpacity(g, o) {
+  g.traverse(o2 => {
+    if (o2.material && 'opacity' in o2.material) o2.material.opacity = o;
+  });
+}
+
+/* ---------- 核聚变 ---------- */
+const fusionGroup = new THREE.Group();
+fusionGroup.visible = false;
+scene.add(fusionGroup);
+
+function fusionNucleon(hex, text) {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(
+    new THREE.SphereGeometry(1.05, 32, 32),
+    new THREE.MeshStandardMaterial({
+      color: hex, emissive: hex, emissiveIntensity: 0.5,
+      roughness: 0.4, transparent: true, opacity: 0.96
+    })
+  );
+  g.add(m);
+  g.add(glowSprite(5.4, hex, 0.55));
+  const lb = makeLabel(text, hex === P_HEX ? P_TEX : N_TEX, () => fu.active);
+  lb.position.y = 1.9;
+  g.add(lb);
+  return g;
+}
+const fusionA = fusionNucleon(P_HEX, '质子 p');
+const fusionB = fusionNucleon(N_HEX, '中子 n');
+fusionGroup.add(fusionA, fusionB);
+
+const fusionFlash = glowSprite(20, 0xfff0c0, 0);
+fusionGroup.add(fusionFlash);
+const fusionPhoton = makeLabel('γ · 释放 2.22 MeV', '#fff0c0', () => fu.active && fu.t > 1.0);
+fusionPhoton.position.set(0, 4.2, 0);
+fusionGroup.add(fusionPhoton);
+
+const fu = { active: false, t: 0 };
+
+function triggerFusion() {
+  if (fu.active || fi.active) return;
+  fu.active = true;
+  fu.t = 0;
+  fusionGroup.visible = true;
+  nucleusGroup.visible = false;
+  fusionA.position.set(-16, 2.4, 0);
+  fusionB.position.set(16, -2.4, 0);
+  fusionA.scale.setScalar(1);
+  fusionB.scale.setScalar(1);
+  fusionFlash.material.opacity = 0;
+  fusionFlash.scale.setScalar(6);
+  $('btn-fusion').classList.add('on');
+  flashReadout('核聚变 · 质子与中子靠近，短程核力开始主导');
+}
+
+function updateFusion(dt) {
+  if (!fu.active) return;
+  fu.t += dt;
+  const k = Math.min(fu.t / 1.05, 1);
+  const e = k * k * (3 - 2 * k);
+  fusionA.position.x = -16 + e * 14.1;
+  fusionB.position.x = 16 - e * 14.1;
+  fusionA.position.y = 2.4 * (1 - e);
+  fusionB.position.y = -2.4 * (1 - e);
+
+  if (k >= 1 && !fu.burst) {
+    fu.burst = true;
+    spawnBurst(ORIGIN, 0xffffff, 26, 6, 16, 0.8, 1.9, 0.7, 1.6, null, 0);
+    spawnBurst(ORIGIN, 0xffe0a0, 18, 5, 13, 0.7, 1.6, 0.7, 1.5, null, 0);
+    fusionFlash.material.opacity = 0.9;
+    flashReadout('聚变完成 · 结合能 2.22 MeV 以光子形式释放');
+  }
+  if (fu.t > 1.05) {
+    fusionFlash.material.opacity = Math.max(0, fusionFlash.material.opacity - dt * 1.4);
+    const s = 6 + (fu.t - 1.05) * 18;
+    fusionFlash.scale.setScalar(s);
+    fusionA.scale.setScalar(Math.max(0.001, 1 - (fu.t - 1.05) * 1.3));
+    fusionB.scale.setScalar(Math.max(0.001, 1 - (fu.t - 1.05) * 1.3));
+  }
+  if (fu.t > 2.7) {
+    fu.active = false;
+    fu.burst = false;
+    fusionGroup.visible = false;
+    nucleusGroup.visible = true;
+    setComposition('D');
+    $('btn-fusion').classList.remove('on');
+    writeReadout();
+  }
+}
+
+/* ---------- 核裂变 ---------- */
+const fissionGroup = new THREE.Group();
+fissionGroup.visible = false;
+scene.add(fissionGroup);
+
+function buildLobe(dir) {
+  const lobe = new THREE.Group();
+  for (let i = 0; i < 5; i++) {
+    const hex = i % 2 === 0 ? P_HEX : N_HEX;
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(0.78, 20, 20),
+      new THREE.MeshStandardMaterial({
+        color: hex, emissive: hex, emissiveIntensity: 0.42,
+        roughness: 0.45, transparent: true, opacity: 0.95
+      })
+    );
+    const a = (i / 5) * TAU;
+    m.position.set(
+      dir * (0.55 + Math.random() * 0.4),
+      Math.cos(a) * 1.05,
+      Math.sin(a) * 1.05
+    );
+    lobe.add(m);
+  }
+  return lobe;
+}
+const lobeL = buildLobe(-1);
+const lobeR = buildLobe(1);
+fissionGroup.add(lobeL, lobeR);
+
+const fissionFlash = glowSprite(16, 0xffd9a0, 0);
+fissionGroup.add(fissionFlash);
+const fissionLabel = makeLabel('裂变 · 重核分裂并释放能量', '#ffd9a0', () => fi.active);
+fissionLabel.position.set(0, 7.4, 0);
+fissionGroup.add(fissionLabel);
+
+const fi = { active: false, t: 0 };
+
+function triggerFission() {
+  if (fi.active || fu.active) return;
+  fi.active = true;
+  fi.t = 0;
+  fi.split = false;
+  fissionGroup.visible = true;
+  nucleusGroup.visible = false;
+  lobeL.position.set(-2.6, 0, 0);
+  lobeR.position.set(2.6, 0, 0);
+  lobeL.rotation.set(0, 0, 0);
+  lobeR.rotation.set(0, 0, 0);
+  lobeL.scale.setScalar(1.35);
+  lobeR.scale.setScalar(1.35);
+  setGroupOpacity(lobeL, 0.95);
+  setGroupOpacity(lobeR, 0.95);
+  fissionFlash.material.opacity = 0;
+  fissionFlash.scale.setScalar(6);
+  $('btn-fission').classList.add('on');
+  flashReadout('核裂变 · 重核被激发，形变不断增大');
+}
+
+function updateFission(dt) {
+  if (!fi.active) return;
+  fi.t += dt;
+
+  if (fi.t < 0.9) {
+    const k = fi.t / 0.9;
+    const shake = Math.sin(fi.t * 40) * 0.06 * k;
+    lobeL.position.set(-2.6 - k * 0.5, shake, 0);
+    lobeR.position.set(2.6 + k * 0.5, -shake, 0);
+    lobeL.rotation.z = k * 0.25;
+    lobeR.rotation.z = -k * 0.25;
+  } else {
+    if (!fi.split) {
+      fi.split = true;
+      spawnBurst(ORIGIN, 0xffffff, 30, 8, 20, 0.8, 2.0, 0.8, 1.8, null, 0);
+      spawnBurst(ORIGIN, 0xffcf8f, 22, 6, 16, 0.7, 1.7, 0.8, 1.6, null, 0);
+      fissionFlash.material.opacity = 0.85;
+      flashReadout('裂变发生 · 两块碎片带着动能飞离');
+    }
+    const k = Math.min((fi.t - 0.9) / 1.8, 1);
+    const e = k * k;
+    lobeL.position.x = -3.1 - e * 15;
+    lobeR.position.x = 3.1 + e * 15;
+    lobeL.position.y = e * 2.2;
+    lobeR.position.y = -e * 2.2;
+    lobeL.rotation.z += dt * 0.7;
+    lobeR.rotation.z -= dt * 0.7;
+    fissionFlash.material.opacity = Math.max(0, fissionFlash.material.opacity - dt * 1.1);
+    fissionFlash.scale.setScalar(6 + (fi.t - 0.9) * 12);
+  }
+
+  if (fi.t > 2.9) {
+    setGroupOpacity(lobeL, Math.max(0, 0.95 - (fi.t - 2.9) * 0.9));
+    setGroupOpacity(lobeR, Math.max(0, 0.95 - (fi.t - 2.9) * 0.9));
+  }
+  if (fi.t > 3.6) {
+    fi.active = false;
+    fissionGroup.visible = false;
+    nucleusGroup.visible = true;
+    setGroupOpacity(lobeL, 0.95);
+    setGroupOpacity(lobeR, 0.95);
+    $('btn-fission').classList.remove('on');
+    writeReadout();
+  }
+}
+
+/* ---------- β 衰变 ---------- */
+const beta = { active: false, t: 0, nu: null, kind: '-', changed: false, on: null };
+const betaSprite = glowSprite(1.5, 0xfff2b0, 1);
+betaSprite.visible = false;
+scene.add(betaSprite);
+const betaVel = new THREE.Vector3();
+const nuSprite = glowSprite(0.9, 0xd8d0ff, 0.9);
+nuSprite.visible = false;
+scene.add(nuSprite);
+const nuVel = new THREE.Vector3();
+let betaEmitTimer = 0;
+
+function triggerBeta(kind) {
+  if (beta.active) return;
+  const want = kind === '-' ? 'n' : 'p';
+  const target = nucleons.find(nu => nu.active && nu.type === want);
+  if (!target) {
+    flashReadout(kind === '-' ? '当前核素没有中子，无法发生 β⁻ 衰变' : '当前核素没有质子，无法发生 β⁺ 衰变');
+    return;
+  }
+  beta.active = true;
+  beta.t = 0;
+  beta.kind = kind;
+  beta.nu = target;
+  beta.changed = false;
+  beta.on = kind === '-' ? $('btn-betaMinus') : $('btn-betaPlus');
+  beta.on.classList.add('on');
+  flashReadout(kind === '-'
+    ? 'β⁻ 衰变 · 中子内一个下夸克转变为上夸克'
+    : 'β⁺ 衰变 · 质子内一个上夸克转变为下夸克');
+}
+
+function emitBetaParticles(nu) {
+  const p = new THREE.Vector3();
+  nu.core.getWorldPosition(p);
+  const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+  betaVel.copy(dir).multiplyScalar(16);
+  betaSprite.position.copy(p);
+  betaSprite.material.color.setHex(beta.kind === '-' ? 0xfff2b0 : 0xffc0d8);
+  betaSprite.material.opacity = 1;
+  betaSprite.visible = true;
+
+  nuVel.copy(dir).multiplyScalar(-9).add(new THREE.Vector3(
+    (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2
+  ));
+  nuSprite.position.copy(p);
+  nuSprite.material.opacity = 0.85;
+  nuSprite.visible = true;
+
+  spawnBurst(p, 0xffffff, 16, 4, 11, 0.6, 1.3, 0.6, 1.2, null, 0);
+  spawnBurst(p, beta.kind === '-' ? 0xffe0a0 : 0xffb0d0, 10, 3, 9, 0.5, 1.1, 0.6, 1.1, null, 0);
+}
+
+function updateBeta(dt) {
+  if (!beta.active) return;
+  beta.t += dt;
+
+  if (!beta.changed && beta.t > 0.6) {
+    beta.changed = true;
+    const nu = beta.nu;
+    nu.type = beta.kind === '-' ? 'p' : 'n';
+    refreshNucleon(nu);
+    applyColorMode();
+    writeReadout();
+    emitBetaParticles(nu);
+    flashReadout(beta.kind === '-'
+      ? 'β⁻ 衰变完成 · 中子变成质子，原子序数 +1'
+      : 'β⁺ 衰变完成 · 质子变成中子，原子序数 −1');
+    betaEmitTimer = 0;
+  }
+
+  if (betaSprite.visible) {
+    betaSprite.position.addScaledVector(betaVel, dt);
+    betaSprite.material.opacity -= dt * 0.55;
+    if (betaSprite.material.opacity <= 0) betaSprite.visible = false;
+    betaEmitTimer += dt;
+    if (betaEmitTimer > 0.05) {
+      betaEmitTimer = 0;
+      spawnBurst(betaSprite.position, beta.kind === '-' ? 0xffe9a0 : 0xffb8d4,
+        1, 0.2, 1.0, 0.45, 0.9, 0.25, 0.55, null, 0);
+    }
+  }
+  if (nuSprite.visible) {
+    nuSprite.position.addScaledVector(nuVel, dt);
+    nuSprite.material.opacity -= dt * 0.42;
+    if (nuSprite.material.opacity <= 0) nuSprite.visible = false;
+  }
+
+  if (beta.t > 2.1) {
+    beta.active = false;
+    if (beta.on) beta.on.classList.remove('on');
+    writeReadout();
+  }
+}
+
+/* ---------- 中微子背景流 ---------- */
+const neutrinoGroup = new THREE.Group();
+neutrinoGroup.visible = false;
+scene.add(neutrinoGroup);
+const neutrinoFlux = [];
+for (let i = 0; i < 9; i++) {
+  const sp = glowSprite(0.55, 0xd8d0ff, 0.5);
+  neutrinoGroup.add(sp);
+  neutrinoFlux.push({
+    sp,
+    pos: new THREE.Vector3(0, 0, 0),
+    dir: new THREE.Vector3(),
+    speed: 7 + Math.random() * 9
+  });
+}
+const neutrinoLabel = makeLabel('中微子 · 几乎不与物质发生作用', '#d8d0ff', () => state.neutrino);
+neutrinoLabel.position.set(0, 15, 0);
+neutrinoGroup.add(neutrinoLabel);
+
+function resetNeutrino(n) {
+  const u = Math.random(), v = Math.random();
+  const th = TAU * u, ph = Math.acos(2 * v - 1);
+  n.pos.set(-40 * Math.sin(ph) * Math.cos(th), -40 * Math.cos(ph), -40 * Math.sin(ph) * Math.sin(th));
+  n.dir.set(
+    Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5
+  ).normalize();
+  n.sp.position.copy(n.pos);
+}
+neutrinoFlux.forEach(resetNeutrino);
+
+/* ---------- 图表 ---------- */
+const chartBox = document.getElementById('chart');
+const chartCanvas = document.getElementById('chart-canvas');
+const chartCtx = chartCanvas.getContext('2d');
+const chartTitle = document.getElementById('chart-title');
+const chartFoot = document.getElementById('chart-foot');
+let chartW = 278, chartH = 150;
+let chartAcc = 0;
+
+function sizeChart() {
+  const dpr = Math.min(window.devicePixelRatio, 2);
+  chartW = chartCanvas.clientWidth || 278;
+  chartH = chartCanvas.clientHeight || 150;
+  chartCanvas.width = Math.round(chartW * dpr);
+  chartCanvas.height = Math.round(chartH * dpr);
+  chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawChart();
+}
+
+const BINDING_BA = [
+  [1, 0], [2, 1.11], [3, 2.83], [4, 7.07], [12, 7.68], [16, 7.98],
+  [40, 8.55], [56, 8.79], [90, 8.7], [120, 8.5], [160, 8.2], [208, 7.87], [238, 7.57]
+];
+function bindingPerA(A) {
+  if (A <= 1) return 0;
+  for (let i = 1; i < BINDING_BA.length; i++) {
+    if (A <= BINDING_BA[i][0]) {
+      const [a0, b0] = BINDING_BA[i - 1];
+      const [a1, b1] = BINDING_BA[i];
+      return b0 + (b1 - b0) * (A - a0) / (a1 - a0);
+    }
+  }
+  return BINDING_BA[BINDING_BA.length - 1][1];
+}
+
+const HALFLIFE = {
+  p: { text: '稳定', stable: true },
+  D: { text: '稳定', stable: true },
+  T: { text: '12.32 年 · β⁻', stable: false },
+  He3: { text: '稳定', stable: true },
+  He4: { text: '稳定', stable: true }
+};
+
+function nucleonCounts() {
+  let z = 0, n = 0;
+  nucleons.forEach(nu => {
+    if (!nu.active) return;
+    if (nu.type === 'p') z++; else n++;
+  });
+  return { z, n, a: z + n };
+}
+
+function setChart(mode) {
+  if (state.chartMode === mode) state.chartMode = 'none';
+  else state.chartMode = mode;
+  const on = state.chartMode !== 'none';
+  chartBox.classList.toggle('show', on);
+  if (!on) return;
+  if (mode === 'yukawa') {
+    chartTitle.textContent = '核力势 V(r)';
+    chartFoot.textContent = 'V(r) ≈ −g² e^(−r/r₀) / r · 单 π 交换势，作用程约 1.4 fm';
+  } else if (mode === 'binding') {
+    chartTitle.textContent = '每核子结合能 B/A';
+    chartFoot.textContent = '氘核 1.11 · 氦-4 7.07 · 铁-56 8.79 MeV/核子';
+  } else {
+    const hl = HALFLIFE[compKey];
+    chartTitle.textContent = '放射性衰变 N(t)';
+    chartFoot.textContent = hl.stable ? '当前核素稳定 · N(t) 保持不变' : '当前核素半衰期 ' + hl.text;
+  }
+  sizeChart();
+  drawChart();
+}
+
+function chartAxes(L, R, T, B) {
+  const x = chartCtx;
+  x.clearRect(0, 0, chartW, chartH);
+  x.strokeStyle = 'rgba(110,200,255,0.14)';
+  x.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const px = L + (i / 4) * (chartW - L - R);
+    x.beginPath(); x.moveTo(px, T); x.lineTo(px, T + chartH - T - B); x.stroke();
+  }
+  for (let i = 0; i <= 4; i++) {
+    const py = T + (i / 4) * (chartH - T - B);
+    x.beginPath(); x.moveTo(L, py); x.lineTo(chartW - R, py); x.stroke();
+  }
+  x.strokeStyle = 'rgba(140,220,255,0.42)';
+  x.beginPath();
+  x.moveTo(L, T); x.lineTo(L, chartH - B); x.lineTo(chartW - R, chartH - B);
+  x.stroke();
+}
+
+function drawYukawa() {
+  const x = chartCtx;
+  const L = 34, R = 8, T = 10, B = 22;
+  const pw = chartW - L - R, ph = chartH - T - B;
+  chartAxes(L, R, T, B);
+  const r0 = 1.35, g2 = 0.7;
+  const V = r => -g2 * Math.exp(-r / r0) / r;
+  const vMin = -1.7, vMax = 0.2;
+  const X = r => L + (r / 5.0) * pw;
+  const Y = v => T + ph - ((v - vMin) / (vMax - vMin)) * ph;
+
+  x.strokeStyle = '#6fe0ff';
+  x.lineWidth = 2;
+  x.shadowColor = 'rgba(95,216,255,0.65)';
+  x.shadowBlur = 6;
+  x.beginPath();
+  for (let i = 0; i <= 140; i++) {
+    const r = 0.42 + (i / 140) * 4.5;
+    const v = V(r);
+    if (i === 0) x.moveTo(X(r), Y(v)); else x.lineTo(X(r), Y(v));
+  }
+  x.stroke();
+  x.shadowBlur = 0;
+  x.lineWidth = 1;
+
+  const rNow = 1.0 + 0.22 * (0.5 + 0.5 * Math.sin(time * 0.9));
+  const vNow = V(rNow);
+  x.fillStyle = '#9fe8ff';
+  x.beginPath(); x.arc(X(rNow), Y(vNow), 3.6, 0, TAU); x.fill();
+  x.strokeStyle = 'rgba(159,232,255,0.6)';
+  x.beginPath(); x.arc(X(rNow), Y(vNow), 7, 0, TAU); x.stroke();
+
+  x.fillStyle = 'rgba(140,190,220,0.7)';
+  x.font = '9px "Microsoft YaHei",sans-serif';
+  x.fillText('r / fm', L + pw - 30, chartH - 7);
+  x.save(); x.translate(9, T + 34); x.rotate(-Math.PI / 2); x.fillText('V(r)', 0, 0); x.restore();
+  x.fillText('0', L - 6, chartH - B + 12);
+  x.fillText('2.5', X(2.5) - 8, chartH - B + 12);
+  x.fillText('5', X(5) - 6, chartH - B + 12);
+}
+
+function drawBinding() {
+  const x = chartCtx;
+  const L = 34, R = 8, T = 10, B = 22;
+  const pw = chartW - L - R, ph = chartH - T - B;
+  chartAxes(L, R, T, B);
+  const A_MAX = 240, vMax = 9.5;
+  const X = A => L + (A / A_MAX) * pw;
+  const Y = v => T + ph - (v / vMax) * ph;
+
+  x.strokeStyle = '#6fe0ff';
+  x.lineWidth = 2;
+  x.shadowColor = 'rgba(95,216,255,0.65)';
+  x.shadowBlur = 6;
+  x.beginPath();
+  for (let i = 1; i <= 200; i++) {
+    const A = 1 + (i / 200) * (A_MAX - 1);
+    const v = bindingPerA(A);
+    if (i === 1) x.moveTo(X(A), Y(v)); else x.lineTo(X(A), Y(v));
+  }
+  x.stroke();
+  x.shadowBlur = 0;
+  x.lineWidth = 1;
+
+  const counts = nucleonCounts();
+  const ba = bindingPerA(Math.max(1, counts.a));
+  x.fillStyle = '#ffd88f';
+  x.beginPath(); x.arc(X(Math.max(1, counts.a)), Y(ba), 3.6, 0, TAU); x.fill();
+  x.strokeStyle = 'rgba(255,216,143,0.6)';
+  x.beginPath(); x.arc(X(Math.max(1, counts.a)), Y(ba), 7, 0, TAU); x.stroke();
+
+  x.fillStyle = 'rgba(140,190,220,0.7)';
+  x.font = '9px "Microsoft YaHei",sans-serif';
+  x.fillText('A', L + pw - 8, chartH - 7);
+  x.fillText('0', L - 6, chartH - B + 12);
+  x.fillText('120', X(120) - 9, chartH - B + 12);
+  x.fillText('240', X(240) - 12, chartH - B + 12);
+  x.save(); x.translate(9, T + 34); x.rotate(-Math.PI / 2); x.fillText('MeV', 0, 0); x.restore();
+}
+
+function drawDecay() {
+  const x = chartCtx;
+  const L = 34, R = 8, T = 10, B = 22;
+  const pw = chartW - L - R, ph = chartH - T - B;
+  chartAxes(L, R, T, B);
+  const hl = HALFLIFE[compKey];
+  const X = u => L + (u / 100) * pw;
+  const Y = v => T + ph - v * ph;
+
+  x.strokeStyle = hl.stable ? '#8fd8a8' : '#6fe0ff';
+  x.lineWidth = 2;
+  x.shadowColor = hl.stable ? 'rgba(120,220,160,0.5)' : 'rgba(95,216,255,0.65)';
+  x.shadowBlur = 6;
+  x.beginPath();
+  const span = 5 * 12.5;
+  for (let i = 0; i <= 140; i++) {
+    const tt = (i / 140) * span;
+    const v = hl.stable ? 1 : Math.pow(2, -tt / 12.5);
+    if (i === 0) x.moveTo(X(tt), Y(v)); else x.lineTo(X(tt), Y(v));
+  }
+  x.stroke();
+  x.shadowBlur = 0;
+  x.lineWidth = 1;
+
+  if (!hl.stable) {
+    for (let k = 1; k <= 4; k++) {
+      x.strokeStyle = 'rgba(255,216,143,0.28)';
+      x.setLineDash([4, 4]);
+      x.beginPath();
+      x.moveTo(X(k * 12.5), T);
+      x.lineTo(X(k * 12.5), chartH - B);
+      x.stroke();
+      x.setLineDash([]);
+    }
+    x.fillStyle = 'rgba(255,215,150,0.75)';
+    x.font = '9px "Microsoft YaHei",sans-serif';
+    x.fillText('1 T½', X(12.5) - 10, T + 10);
+
+    const u = (time * 3.2) % span;
+    const v = Math.pow(2, -u / 12.5);
+    x.fillStyle = '#9fe8ff';
+    x.beginPath(); x.arc(X(u), Y(v), 3.6, 0, TAU); x.fill();
+    x.strokeStyle = 'rgba(159,232,255,0.6)';
+    x.beginPath(); x.arc(X(u), Y(v), 7, 0, TAU); x.stroke();
+  } else {
+    const u = (time * 3.2) % span;
+    x.fillStyle = '#8fd8a8';
+    x.beginPath(); x.arc(X(u), Y(1), 3.6, 0, TAU); x.fill();
+  }
+
+  x.fillStyle = 'rgba(140,190,220,0.7)';
+  x.font = '9px "Microsoft YaHei",sans-serif';
+  x.fillText('t / T½', L + pw - 30, chartH - 7);
+  x.fillText('1.0', L - 20, T + 9);
+  x.fillText('0', L - 6, chartH - B + 12);
+  x.fillText('5 T½', X(2.5 * 12.5), chartH - B + 12);
+}
+
+function drawChart() {
+  if (state.chartMode === 'yukawa') drawYukawa();
+  else if (state.chartMode === 'binding') drawBinding();
+  else if (state.chartMode === 'decay') drawDecay();
+}
+
+/* ---------- 相机巡航 ---------- */
+const pathPoints = [
+  new THREE.Vector3(0, 10, 18),
+  new THREE.Vector3(15, 7, 13),
+  new THREE.Vector3(11, -6, 15),
+  new THREE.Vector3(-2, -10, 17),
+  new THREE.Vector3(-15, 5, 12),
+  new THREE.Vector3(-7, 13, 10)
+];
+const posCurve = new THREE.CatmullRomCurve3(pathPoints, true, 'catmullrom', 0.5);
+const LOOP_SECONDS = 58;
+const _v = new THREE.Vector3();
+const _v3 = new THREE.Vector3();
+
+camera.position.copy(posCurve.getPointAt(0));
+camera.lookAt(ORIGIN);
+
+/* ---------- 档案数据 ---------- */
+const BODIES = [
+  {
+    id: 'proton', name: '质子', en: 'Proton', kind: '核子 · uud', color: '#ffb066',
+    desc: '质子由两个上夸克和一个下夸克组成，带 +1e 电荷，是氢原子核与所有原子序数的起点。它的质量约 938.272 MeV，其中约 99% 来自胶子场能与夸克动能。质子自旋为 ½，磁矩为正，在原子核中与中子通过 π 介子交换产生的剩余强相互作用束缚在一起。',
+    facts: [['组成', 'u + u + d'], ['电荷', '+1 e'], ['质量', '938.272 MeV'], ['自旋', '1 / 2'], ['磁矩', '+2.79 μN'], ['半径', '≈ 0.84 fm'], ['夸克质量占比', '≈ 1%'], ['稳定性', '稳定']]
+  },
+  {
+    id: 'neutron', name: '中子', en: 'Neutron', kind: '核子 · udd', color: '#5fd8ff',
+    desc: '中子由一个上夸克和两个下夸克组成，总电荷为零。自由中子会通过 β⁻ 衰变变成质子、电子与反中微子，平均寿命约 879 秒；在原子核内它通常非常稳定。中子的磁矩为负，与质子一起构成原子核，其质量同样主要来自 QCD 场能。',
+    facts: [['组成', 'u + d + d'], ['电荷', '0 e'], ['质量', '939.565 MeV'], ['自旋', '1 / 2'], ['磁矩', '−1.91 μN'], ['半径', '≈ 0.84 fm'], ['自由寿命', '≈ 879 s'], ['β 衰变', 'n → p + e⁻ + ν̄ₑ']]
+  },
+  {
+    id: 'deuteron', name: '氘核', en: 'Deuteron', kind: '原子核 · p + n', color: '#9fe8ff',
+    desc: '氘核是质子与中子结合成的最简单复合原子核，结合能 2.224 MeV，对应每核子约 1.11 MeV。它的半径约 2.1 fm，比两个核子的半径之和更大，说明核子之间以介子云的形式相互渗透。氘核自旋为 1，是研究核力的经典实验室。',
+    facts: [['组成', 'p + n'], ['电荷', '+1 e'], ['质量', '1875.613 MeV'], ['结合能', '2.224 MeV'], ['每核子', '1.11 MeV'], ['自旋', '1'], ['半径', '≈ 2.1 fm'], ['稳定性', '稳定']]
+  },
+  {
+    id: 'alpha', name: '氦-4 核', en: 'Alpha particle', kind: '原子核 · 2p + 2n', color: '#ffd88f',
+    desc: '氦-4 核由两个质子与两个中子组成，结合能约 28.3 MeV，每核子 7.07 MeV，是轻核中最稳定的结构之一。它的高稳定性来自核壳层的满壳效应，也是 α 衰变与恒星核聚变中常见的产物。',
+    facts: [['组成', '2p + 2n'], ['电荷', '+2 e'], ['质量', '3727.379 MeV'], ['结合能', '28.296 MeV'], ['每核子', '7.07 MeV'], ['自旋', '0'], ['半径', '≈ 1.7 fm'], ['稳定性', '稳定']]
+  },
+  {
+    id: 'nucleus', name: '氚核 / 氦-3', en: 'Tritium / Helium-3', kind: '原子核 · 轻核素', color: '#b8e8ff',
+    desc: '氚核由一个质子和两个中子组成，会发生 β⁻ 衰变，半衰期约 12.32 年，转变为氦-3。氦-3 由两个质子和一个中子组成，是稳定的轻核素。两者是研究轻核结构与中微子物理的重要对象。',
+    facts: [['氚 · 组成', 'p + 2n'], ['氚 · 半衰期', '12.32 年'], ['氚 · 衰变', 'β⁻ → 氦-3'], ['氚 · 每核子', '2.83 MeV'], ['氦-3 · 组成', '2p + n'], ['氦-3 · 电荷', '+2 e'], ['氦-3 · 每核子', '2.57 MeV'], ['氦-3 · 稳定性', '稳定']]
+  },
+  {
+    id: 'pion', name: 'π 介子', en: 'Pion', kind: '介子 · 传递核力', color: '#c0a8ff',
+    desc: 'π 介子由夸克与反夸克组成，是强相互作用中交换最轻的介子。汤川秀树在 1935 年提出，核子之间通过交换 π 介子产生剩余强相互作用，其作用程约 1.4 fm，这正是原子核能够存在的原因。π⁺、π⁻、π⁰ 三种介子承担不同的交换过程。',
+    facts: [['组成', 'q q̄'], ['质量', '≈ 140 MeV'], ['自旋', '0'], ['电荷', 'π⁺ / π⁰ / π⁻'], ['作用程', '≈ 1.4 fm'], ['传递', '剩余强相互作用'], ['汤川势', '∝ e^(−r/r₀)/r'], ['发现', '1947 年']]
+  }
+];
+const bodyInfo = new Map(BODIES.map(b => [b.id, b]));
+
+/* ---------- 面板 ---------- */
+const panel = document.getElementById('panel');
+const pUnit = document.getElementById('p-unit');
+const pName = document.getElementById('p-name');
+const pDot = document.getElementById('p-dot');
+const pDesc = document.getElementById('p-desc');
+const pFacts = document.getElementById('p-facts');
+
+function showPanel(id) {
+  const b = bodyInfo.get(id);
+  if (!b) return;
+  pUnit.textContent = b.kind + '  ·  ' + b.en;
+  pName.textContent = b.name;
+  pDot.style.background = b.color;
+  pDot.style.color = b.color;
+  pDesc.textContent = b.desc;
+  pFacts.innerHTML = '';
+  b.facts.forEach(f => {
+    const box = document.createElement('div');
+    const k = document.createElement('div'); k.className = 'fk'; k.textContent = f[0];
+    const v = document.createElement('strong'); v.className = 'fv'; v.textContent = f[1];
+    box.appendChild(k); box.appendChild(v);
+    pFacts.appendChild(box);
+  });
+  panel.classList.add('show');
+}
+function hidePanel() { panel.classList.remove('show'); }
+
+function selectBody(id, obj) {
+  selectedId = id;
+  selectedObj = obj || null;
+  showPanel(id);
+  enterFree();
+  followTarget = obj || null;
+}
+function clearSelection() {
+  selectedId = null;
+  selectedObj = null;
+  followTarget = null;
+  hidePanel();
+}
+
+/* ---------- Raycaster ---------- */
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+function setMouse(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+}
+function isShown(obj) {
+  let o = obj;
+  while (o) { if (!o.visible) return false; o = o.parent; }
+  return true;
+}
+function pickBody() {
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObjects(clickable, false);
+  const hit = hits.find(h => isShown(h.object));
+  return hit ? hit.object : null;
+}
+
+let downX = 0, downY = 0, moved = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  downX = e.clientX; downY = e.clientY; moved = 0;
+  if (state.mode === 'cruise') enterFree();
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  moved += Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY);
+  if (moved < 4) {
+    setMouse(e);
+    hoveredObj = pickBody();
+    hoveredId = hoveredObj ? hoveredObj.userData.bodyId : null;
+    renderer.domElement.style.cursor = hoveredId ? 'pointer' : 'grab';
+  }
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (moved < 6) {
+    setMouse(e);
+    const obj = pickBody();
+    if (obj) selectBody(obj.userData.bodyId, obj);
+    else clearSelection();
+  }
+});
+
+/* ---------- 视角切换 ---------- */
+const btnView = document.getElementById('btn-view');
+
+function kbd(text) {
+  const k = document.createElement('kbd');
+  k.textContent = text;
+  return k;
+}
+function setBtn(btn, label, key) {
+  btn.textContent = label;
+  btn.appendChild(kbd(key));
+}
+function enterFree() {
+  if (state.mode === 'free') return;
+  state.mode = 'free';
+  controls.target.copy(cruiseLook);
+  controls.enabled = true;
+  setBtn(btnView, '巡航', 'V');
+}
+function enterCruise() {
+  if (state.mode === 'cruise') return;
+  state.mode = 'cruise';
+  controls.enabled = false;
+  followTarget = null;
+  t = 0;
+  setBtn(btnView, '视角', 'V');
+}
+function setMode(m) { m === 'free' ? enterFree() : enterCruise(); }
+
+/* ---------- 读数 ---------- */
+const roName = document.getElementById('ro-name');
+const roVal = document.getElementById('ro-val');
+const roSub = document.getElementById('ro-sub');
+const roFill = document.getElementById('ro-fill');
+let roTimer = null;
+
+function isotopeName(z, n) {
+  if (z === 1 && n === 0) return '质子 · 氢-1';
+  if (z === 0 && n === 1) return '中子';
+  if (z === 1 && n === 1) return '氘核 · p + n';
+  if (z === 1 && n === 2) return '氚核 · p + 2n';
+  if (z === 2 && n === 1) return '氦-3 · 2p + n';
+  if (z === 2 && n === 2) return '氦-4 · α';
+  return '核素 Z=' + z + ' N=' + n;
+}
+
+function writeReadout() {
+  const c = nucleonCounts();
+  roName.textContent = isotopeName(c.z, c.n);
+  roVal.textContent = c.z > 0 ? ('电荷 +' + c.z + ' e') : '电荷 0 e';
+
+  let sub;
+  if (fu.active) {
+    sub = '核聚变 · p + n → D + γ，结合能 2.22 MeV 放出';
+  } else if (fi.active) {
+    sub = '核裂变 · 重核形变、断裂，碎片带走巨大动能';
+  } else if (beta.active) {
+    sub = beta.kind === '-'
+      ? 'β⁻ 衰变 · 中子 → 质子 + 电子 + 反中微子'
+      : 'β⁺ 衰变 · 质子 → 中子 + 正电子 + 中微子';
+  } else if (state.shellMagic) {
+    sub = '核壳层 · 幻数 2 8 20 28 50 82 126 对应满壳层';
+  } else if (state.massdef) {
+    sub = '质量亏损 · 自由核子质量之和大于原子核质量';
+  } else if (state.chartMode === 'decay') {
+    sub = HALFLIFE[compKey].stable ? '当前核素稳定 · 半衰期曲线保持水平' : '放射性衰变 · N(t) = N₀ 2^(−t/T½)';
+  } else if (state.chartMode === 'binding') {
+    sub = '每核子结合能 · 在铁-56 附近达到峰值 8.79 MeV';
+  } else if (state.internal) {
+    sub = '价夸克结构 · 质子 uud，中子 udd，由胶子交换束缚';
+  } else if (state.force) {
+    sub = '剩余强相互作用 · π 介子交换把核子束缚在 ≈ 2 fm 内';
+  } else {
+    sub = '核子由三个价夸克组成，自由状态下受色禁闭约束';
+  }
+  roSub.textContent = sub;
+  roFill.style.width = Math.max(18, Math.min(100, (c.a / 4) * 100)) + '%';
+}
+
+function flashReadout(text) {
+  clearTimeout(roTimer);
+  roSub.textContent = text;
+  roTimer = setTimeout(writeReadout, 2600);
+}
+
+/* ---------- 按钮引用 ---------- */
+const $ = id => document.getElementById(id);
+const btnPause = $('btn-pause');
+const btnSpeed = $('btn-speed');
+const btnReset = $('btn-reset');
+const btnLabels = $('btn-labels');
+const btnInfo = $('btn-info');
+const btnBg = $('btn-bg');
+const btnZoom = $('btn-zoom');
+const btnFlip = $('btn-flip');
+const btnInternal = $('btn-internal');
+const btnColor = $('btn-color');
+const btnGluon = $('btn-gluon');
+const btnSpin = $('btn-spin');
+const btnMoment = $('btn-moment');
+const btnPion = $('btn-pion');
+const btnForce = $('btn-force');
+const btnBinding = $('btn-binding');
+const btnDeuteron = $('btn-deuteron');
+const btnBetaMinus = $('btn-betaMinus');
+const btnBetaPlus = $('btn-betaPlus');
+const btnNeutrino = $('btn-neutrino');
+const btnFusion = $('btn-fusion');
+const btnFission = $('btn-fission');
+const btnShellMagic = $('btn-shellMagic');
+const btnIsotope = $('btn-isotope');
+const btnMassdef = $('btn-massdef');
+const btnHalflife = $('btn-halflife');
+
+function syncCompButtons() {
+  btnDeuteron.classList.toggle('on', compKey === 'D');
+}
+
+function syncChartButtons() {
+  btnBinding.classList.toggle('on', state.chartMode === 'binding');
+  btnHalflife.classList.toggle('on', state.chartMode === 'decay');
+}
+
+/* ---------- 镜头推进 ---------- */
+function doZoom() {
+  enterFree();
+  const dists = [44, 22, 11];
+  zoomStep = (zoomStep + 1) % dists.length;
+  const d = dists[zoomStep];
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  camera.position.copy(controls.target).addScaledVector(dir, d);
+  controls.update();
+  flashReadout('镜头距离 ' + d + ' 单位 · 场景 1 单位 ≈ 0.5 fm');
+}
+
+/* ---------- 总览档案 ---------- */
+function toggleOverview() {
+  let id;
+  if (compKey === 'He4') id = 'alpha';
+  else if (compKey === 'D') id = 'deuteron';
+  else if (compKey === 'T' || compKey === 'He3') id = 'nucleus';
+  else id = nucleonCounts().z > 0 ? 'proton' : 'neutron';
+  if (panel.classList.contains('show') && !selectedId) {
+    hidePanel();
+    return;
+  }
+  clearSelection();
+  showPanel(id);
+}
+
+/* ---------- 按钮事件 ---------- */
+btnPause.addEventListener('click', () => {
+  state.paused = !state.paused;
+  setBtn(btnPause, state.paused ? '播放' : '暂停', '␣');
+  btnPause.classList.toggle('on', state.paused);
+});
+
+btnSpeed.addEventListener('click', () => {
+  state.speed = state.speed === 1 ? 2 : state.speed === 2 ? 4 : 1;
+  setBtn(btnSpeed, '速度 ×' + state.speed, 'S');
+});
+
+btnView.addEventListener('click', () => {
+  setMode(state.mode === 'cruise' ? 'free' : 'cruise');
+});
+
+btnReset.addEventListener('click', () => {
+  clearSelection();
+  zoomStep = 0;
+  enterCruise();
+});
+
+btnLabels.addEventListener('click', () => {
+  state.labels = !state.labels;
+  btnLabels.classList.toggle('on', state.labels);
+});
+
+btnInfo.addEventListener('click', toggleOverview);
+
+btnBg.addEventListener('click', () => {
+  state.bg = !state.bg;
+  stars.visible = state.bg;
+  btnBg.classList.toggle('on', state.bg);
+});
+
+btnZoom.addEventListener('click', doZoom);
+
+btnFlip.addEventListener('click', flipTypes);
+
+btnInternal.addEventListener('click', () => {
+  state.internal = !state.internal;
+  btnInternal.classList.toggle('on', state.internal);
+  if (!state.internal) {
+    state.gluon = false;
+    btnGluon.classList.remove('on');
+  }
+  applyColorMode();
+  flashReadout(state.internal
+    ? '核子内部 · 质子 uud、中子 udd 的价夸克浮现'
+    : '核子表面 · 价夸克重新隐入胶子场');
+});
+
+btnColor.addEventListener('click', () => {
+  state.color = !state.color;
+  btnColor.classList.toggle('on', state.color);
+  applyColorMode();
+  flashReadout(state.color
+    ? '色荷 · 每个夸克携带红 / 绿 / 蓝三色之一'
+    : '色荷已隐藏 · 仅显示夸克位置');
+});
+
+btnGluon.addEventListener('click', () => {
+  state.gluon = !state.gluon;
+  btnGluon.classList.toggle('on', state.gluon);
+  if (state.gluon && !state.internal) {
+    state.internal = true;
+    btnInternal.classList.add('on');
+    applyColorMode();
+  }
+  flashReadout(state.gluon
+    ? '胶子场 · 流管把价夸克两两连接'
+    : '胶子流管已隐藏');
+});
+
+btnSpin.addEventListener('click', () => {
+  state.spin = !state.spin;
+  btnSpin.classList.toggle('on', state.spin);
+});
+
+btnMoment.addEventListener('click', () => {
+  state.moment = !state.moment;
+  btnMoment.classList.toggle('on', state.moment);
+  flashReadout(state.moment
+    ? '磁矩 · 质子 +2.79 μN，中子 −1.91 μN（中子并非无磁性）'
+    : '磁矩示意已隐藏');
+});
+
+btnPion.addEventListener('click', () => {
+  state.pion = !state.pion;
+  btnPion.classList.toggle('on', state.pion);
+  flashReadout(state.pion
+    ? '介子云 · 核子周围不断产生与湮灭的虚 π 介子'
+    : '介子云已隐藏');
+});
+
+btnForce.addEventListener('click', () => {
+  state.force = !state.force;
+  btnForce.classList.toggle('on', state.force);
+  if (state.force) {
+    if (state.chartMode !== 'yukawa') setChart('yukawa');
+  } else if (state.chartMode === 'yukawa') {
+    setChart('yukawa');
+  }
+  syncChartButtons();
+  writeReadout();
+  flashReadout(state.force
+    ? '核力场 · 短程吸引，约 1.4 fm 作用程'
+    : '核力场示意已隐藏');
+});
+
+btnBinding.addEventListener('click', () => {
+  setChart('binding');
+  syncChartButtons();
+  writeReadout();
+});
+
+btnDeuteron.addEventListener('click', () => {
+  if (compKey === 'D') setComposition('p');
+  else setComposition('D');
+  syncCompButtons();
+  flashReadout(compKey === 'D'
+    ? '氘核 · 质子与中子通过剩余强相互作用结合'
+    : '单个核子 · 撤去伙伴核子');
+});
+
+btnBetaMinus.addEventListener('click', () => triggerBeta('-'));
+btnBetaPlus.addEventListener('click', () => triggerBeta('+'));
+
+btnNeutrino.addEventListener('click', () => {
+  state.neutrino = !state.neutrino;
+  neutrinoGroup.visible = state.neutrino;
+  btnNeutrino.classList.toggle('on', state.neutrino);
+  flashReadout(state.neutrino
+    ? '中微子 · 每秒有数十万亿个穿过你的身体，却几乎不留痕迹'
+    : '中微子示意已隐藏');
+});
+
+btnFusion.addEventListener('click', triggerFusion);
+btnFission.addEventListener('click', triggerFission);
+
+btnShellMagic.addEventListener('click', () => {
+  state.shellMagic = !state.shellMagic;
+  magicGroup.visible = state.shellMagic;
+  btnShellMagic.classList.toggle('on', state.shellMagic);
+  writeReadout();
+  flashReadout(state.shellMagic
+    ? '核壳层 · 质子与中子各自填充能级，幻数处特别稳定'
+    : '核壳层示意已隐藏');
+});
+
+btnIsotope.addEventListener('click', () => {
+  const idx = COMP_ORDER.indexOf(compKey);
+  const next = COMP_ORDER[(idx + 1) % COMP_ORDER.length];
+  setComposition(next);
+  syncCompButtons();
+  flashReadout('切换核素 · ' + COMP[next].name + '（' + COMP[next].types.join(' + ') + '）');
+});
+
+btnMassdef.addEventListener('click', () => {
+  state.massdef = !state.massdef;
+  massdefGroup.visible = state.massdef;
+  btnMassdef.classList.toggle('on', state.massdef);
+  writeReadout();
+  flashReadout(state.massdef
+    ? '质量亏损 · Δm = Z·m_p + N·m_n − M(核)，对应结合能'
+    : '质量亏损示意已隐藏');
+});
+
+btnHalflife.addEventListener('click', () => {
+  setChart('decay');
+  syncChartButtons();
+  writeReadout();
+});
+
+$('panel-close').addEventListener('click', clearSelection);
+
+/* ---------- 键盘 ---------- */
+const KEYMAP = {
+  Space: btnPause,
+  KeyS: btnSpeed,
+  KeyV: btnView,
+  KeyR: btnReset,
+  KeyL: btnLabels,
+  KeyI: btnInfo,
+  KeyB: btnBg,
+  KeyZ: btnZoom,
+  KeyN: btnFlip,
+  KeyQ: btnInternal,
+  KeyE: btnColor,
+  KeyG: btnGluon,
+  KeyD: btnSpin,
+  KeyU: btnMoment,
+  KeyX: btnPion,
+  KeyP: btnForce,
+  KeyW: btnBinding,
+  KeyK: btnDeuteron,
+  KeyH: btnBetaMinus,
+  KeyJ: btnBetaPlus,
+  KeyO: btnNeutrino,
+  KeyF: btnFusion,
+  KeyC: btnFission,
+  KeyY: btnShellMagic,
+  KeyA: btnIsotope,
+  KeyM: btnMassdef,
+  KeyT: btnHalflife
+};
+
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Escape') { clearSelection(); return; }
+  const b = KEYMAP[e.code];
+  if (b) {
+    e.preventDefault();
+    b.click();
+  }
+});
+
+/* ---------- 逐帧更新：核子 ---------- */
+const _c = new THREE.Color();
+
+function updateNucleons(dt) {
+  const ease = 1 - Math.exp(-dt * 4.0);
+  const colEase = 1 - Math.exp(-dt * 5.0);
+  const compress = state.force ? 0.86 : 1.0;
+
+  nucleons.forEach((nu, i) => {
+    nu.group.scale.lerp(_v3.setScalar(nu.targetScale), Math.min(1, dt * 6));
+    if (nu.group.scale.x < 0.012) {
+      nu.group.visible = false;
+      return;
+    }
+    nu.group.visible = true;
+    if (!nu.active) return;
+
+    const wob = state.force ? 0.10 : 0.22;
+    _v.copy(nu.base).multiplyScalar(compress);
+    _v.x += Math.sin(time * 0.8 + nu.phase) * wob;
+    _v.y += Math.cos(time * 0.7 + nu.phase * 1.4) * wob;
+    _v.z += Math.sin(time * 0.9 + nu.phase * 0.6) * wob;
+    nu.group.position.lerp(_v, ease);
+
+    nu.inner.position.set(
+      Math.sin(time * 1.4 + nu.phase) * 0.05,
+      Math.cos(time * 1.7 + nu.phase) * 0.05,
+      Math.sin(time * 1.2 + nu.phase * 0.8) * 0.05
+    );
+
+    nu.coreMat.color.lerp(nu.colorTarget, colEase);
+    nu.coreMat.emissive.lerp(nu.colorTarget, colEase);
+    nu.coreMat.opacity += ((state.internal ? 0.24 : 0.94) - nu.coreMat.opacity) * Math.min(1, dt * 3.5);
+
+    nu.shellMat.uniforms.uColor.value.lerp(nu.colorTarget, colEase);
+    nu.shellMat.uniforms.uTime.value = time;
+    nu.shellMat.uniforms.uOpacity.value = state.internal ? 0.30 : 0.55;
+    nu.glow.material.color.lerp(nu.colorTarget, colEase);
+
+    const showQ = state.internal;
+    nu.quarks.forEach((q, k) => {
+      q.mesh.visible = showQ;
+      q.glow.visible = showQ;
+      q.line.visible = showQ && state.gluon;
+      if (!showQ) return;
+
+      const a = time * 1.15 + q.phase + i * 1.7;
+      q.mesh.position.set(
+        Math.cos(a) * 0.82,
+        Math.sin(a * 1.31 + q.phase) * 0.60,
+        Math.sin(a) * 0.82
+      );
+      q.mesh.rotation.y += dt * 0.8;
+      q.mesh.material.opacity = 1;
+
+      const arr = q.line.geometry.attributes.position.array;
+      arr[0] = 0; arr[1] = 0; arr[2] = 0;
+      arr[3] = q.mesh.position.x;
+      arr[4] = q.mesh.position.y;
+      arr[5] = q.mesh.position.z;
+      q.line.geometry.attributes.position.needsUpdate = true;
+      q.lineMat.opacity = 0.42 + 0.18 * Math.sin(time * 3 + k);
+    });
+
+    nu.spin.group.visible = state.spin;
+    if (state.spin) {
+      nu.spin.group.rotation.y += dt * (1.2 + i * 0.2);
+      nu.spin.mat.opacity = 0.5 + 0.3 * Math.sin(time * 2 + i);
+    }
+
+    nu.moment.visible = state.moment;
+    if (state.moment) {
+      nu.moment.rotation.y += dt * 0.45;
+      nu.moment.userData.arrow.inner.rotation.z =
+        -Math.PI / 2 + 0.42 + Math.sin(time * 0.9 + i) * 0.18;
+      nu.moment.children[0].material.color.lerp(nu.colorTarget, colEase);
+    }
+  });
+
+  nucleusGroup.rotation.y += dt * 0.10;
+  nucleusGroup.rotation.x = Math.sin(time * 0.22) * 0.06;
+}
+
+/* ---------- 逐帧更新：核力场 ---------- */
+const _perp = new THREE.Vector3();
+const _tmp = new THREE.Vector3();
+
+function activeList() {
+  return nucleons.filter(nu => nu.active);
+}
+
+function updateForce(dt) {
+  const act = activeList();
+  const pairs = [];
+  for (let i = 0; i < act.length; i++) {
+    for (let j = i + 1; j < act.length; j++) pairs.push([act[i], act[j]]);
+  }
+  const show = state.force;
+
+  forceLines.forEach((fl, idx) => {
+    const pair = pairs[idx];
+    if (!show || !pair) {
+      fl.mat.opacity += (0 - fl.mat.opacity) * Math.min(1, dt * 5);
+      fl.line.visible = fl.mat.opacity > 0.01;
+      return;
+    }
+    const A = pair[0].group.position;
+    const B = pair[1].group.position;
+    const arr = fl.geo.attributes.position.array;
+    _v.copy(B).sub(A);
+    const len = _v.length() || 1;
+    _v.normalize();
+    _perp.copy(_v).cross(UP);
+    if (_perp.lengthSq() < 0.001) _perp.set(1, 0, 0);
+    _perp.normalize();
+
+    const N = 20;
+    for (let k = 0; k <= N; k++) {
+      const s = k / N;
+      const w = Math.sin(s * Math.PI) * 0.55 * Math.sin(time * 2.2 + idx * 1.3);
+      _tmp.copy(A).addScaledVector(_v, len * s).addScaledVector(_perp, w);
+      arr[k * 3] = _tmp.x; arr[k * 3 + 1] = _tmp.y; arr[k * 3 + 2] = _tmp.z;
+    }
+    fl.geo.attributes.position.needsUpdate = true;
+    fl.line.visible = true;
+    fl.mat.opacity += (0.55 - fl.mat.opacity) * Math.min(1, dt * 4);
+  });
+
+  /* 交换的 π 介子 */
+  exchangePions.forEach((ep, idx) => {
+    const pair = pairs[Math.floor(idx / 2)];
+    if (!show || !pair) { ep.sp.visible = false; return; }
+    ep.u = (ep.u + ep.speed * dt) % 1;
+    const A = pair[0].group.position;
+    const B = pair[1].group.position;
+    ep.sp.position.lerpVectors(A, B, ep.u);
+    ep.sp.position.y += Math.sin(ep.u * Math.PI * 2 + time * 3) * 0.35;
+    ep.sp.position.z += Math.cos(ep.u * Math.PI * 2 + time * 3) * 0.35;
+    ep.sp.material.opacity = 0.15 + Math.sin(ep.u * Math.PI) * 0.8;
+    ep.sp.visible = true;
+  });
+}
+
+/* ---------- 逐帧更新：介子云 ---------- */
+const CLOUD_HEX = [0xffcf8f, 0x9fe8ff, 0xc0a8ff];
+
+function updateCloud(dt) {
+  if (!state.pion) {
+    cloudPions.forEach(p => { p.sp.visible = false; });
+    return;
+  }
+  cloudTimer -= dt;
+  if (cloudTimer <= 0) {
+    cloudTimer = 0.05 + Math.random() * 0.10;
+    const free = cloudPions.find(p => !p.sp.visible);
+    const act = activeList();
+    if (free && act.length) {
+      const nu = act[Math.floor(Math.random() * act.length)];
+      const dir = new THREE.Vector3(
+        Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5
+      ).normalize();
+      free.pos.copy(nu.group.position).addScaledVector(dir, R_N * 1.05);
+      free.dir.copy(dir);
+      free.life = 0;
+      free.max = 0.9 + Math.random() * 0.9;
+      free.color = CLOUD_HEX[Math.floor(Math.random() * 3)];
+      free.sp.position.copy(free.pos);
+      free.sp.material.color.setHex(free.color);
+      free.sp.visible = true;
+    }
+  }
+
+  for (const p of cloudPions) {
+    if (!p.sp.visible) continue;
+    p.life += dt;
+    const k = p.life / p.max;
+    if (k >= 1) { p.sp.visible = false; continue; }
+    p.sp.position.copy(p.pos).addScaledVector(p.dir, k * 1.5);
+    p.sp.material.opacity = Math.sin(Math.PI * k) * 0.8;
+  }
+}
+
+/* ---------- 逐帧更新：中微子流 ---------- */
+function updateNeutrinos(dt) {
+  if (!state.neutrino) return;
+  neutrinoFlux.forEach(n => {
+    n.pos.addScaledVector(n.dir, n.speed * dt);
+    if (n.pos.length() > 70) resetNeutrino(n);
+    n.sp.position.copy(n.pos);
+    n.sp.material.opacity = 0.32 + 0.16 * Math.sin(time * 2 + n.pos.x);
+  });
+}
+
+/* ---------- 逐帧更新：幻数壳层 / 质量亏损 ---------- */
+function updateStatics(dt) {
+  stars.rotation.y += dt * 0.004;
+  magicGroup.rotation.y += dt * 0.18;
+  magicGroup.rotation.x = Math.sin(time * 0.3) * 0.10;
+  massdefGroup.rotation.y += dt * 0.16;
+  massdefGroup.rotation.x = Math.sin(time * 0.25) * 0.08;
+}
+
+/* ---------- 高亮环 ---------- */
+function updateHighlight() {
+  const obj = selectedObj || hoveredObj;
+  if (!obj) { highlight.visible = false; return; }
+  obj.getWorldPosition(_v);
+  highlight.position.copy(_v);
+  highlight.lookAt(camera.position);
+  const r = obj.userData.radius || 1.5;
+  const sc = Math.max(r * 2.5, 0.16);
+  highlight.scale.set(sc, sc, sc);
+  highlight.material.opacity = selectedObj ? 0.8 : 0.4;
+  highlight.visible = true;
+}
+
+/* ---------- 主循环 ---------- */
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const eff = state.paused ? 0 : dt * state.speed;
+  if (!state.paused) time += dt * state.speed;
+
+  updateNucleons(eff);
+  updateForce(eff);
+  updateCloud(eff);
+  updateNeutrinos(eff);
+  updateBursts(eff);
+  updateBeta(eff);
+  updateFusion(eff);
+  updateFission(eff);
+  updateStatics(eff);
+  updateHighlight();
+
+  if (state.mode === 'cruise') {
+    t = (t + eff / LOOP_SECONDS) % 1;
+    camera.position.copy(posCurve.getPointAt(t));
+    camera.lookAt(ORIGIN);
+  } else {
+    if (followTarget && followTarget.parent) {
+      followTarget.getWorldPosition(_v3);
+      controls.target.lerp(_v3, 0.08);
+    } else {
+      controls.target.lerp(ORIGIN, 0.05);
+    }
+    controls.update();
+  }
+
+  allLabels.forEach(l => {
+    l.getWorldPosition(_v3);
+    const d = _v3.distanceTo(camera.position);
+    const need = l.userData.need ? l.userData.need() : true;
+    l.visible = state.labels && need && d > 2.4;
+    const s = THREE.MathUtils.clamp(d * 0.020, 0.3, 3.0);
+    l.scale.set(l.userData.aspect * s, s, 1);
+  });
+
+  if (state.chartMode !== 'none') {
+    chartAcc += dt;
+    if (chartAcc > 0.09) {
+      chartAcc = 0;
+      drawChart();
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+/* ---------- 启动 ---------- */
+setComposition('D');
+syncCompButtons();
+syncChartButtons();
+stars.visible = state.bg;
+writeReadout();
+sizeChart();
+animate();
+
+setTimeout(() => {
+  const ld = document.getElementById('loader');
+  if (ld) ld.classList.add('hide');
+}, 400);
+
+</script>
+</body>
+</html>
