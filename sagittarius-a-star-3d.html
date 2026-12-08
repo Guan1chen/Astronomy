@@ -126,6 +126,9 @@
     .controls { left: 14px; bottom: 14px; max-width: calc(100vw - 28px); }
     .flare-badge { top: 92px; }
   }
+  /* fold: collapse control bar when it holds more than 4 keys */
+  .ctl-group { display: contents; }
+  .controls.folded .ctl-group { display: none; }
 </style>
 </head>
 <body>
@@ -152,6 +155,8 @@
 </div>
 
 <div class="controls">
+  <button class="ctl ctl-toggle" id="ctl-toggle" aria-expanded="true">收纳 20 键</button>
+  <div class="ctl-group">
   <button class="ctl" id="btn-pause">暂停<kbd>␣</kbd></button>
   <button class="ctl" id="btn-speed">速度 ×1<kbd>S</kbd></button>
   <button class="ctl" id="btn-view">自由视角<kbd>V</kbd></button>
@@ -172,6 +177,8 @@
   <button class="ctl" id="btn-mw">银河系<kbd>W</kbd></button>
   <button class="ctl" id="btn-scale">尺度对比<kbd>X</kbd></button>
   <button class="ctl" id="btn-reset">重置视角<kbd>R</kbd></button>
+
+  </div>
 </div>
 
 <aside class="panel" id="panel">
@@ -1810,5 +1817,23 @@ setTimeout(() => {
   if (ld) ld.classList.add('hide');
 }, 400);
 </script>
-</body>
+<script>
+(function () {
+  var btn = document.getElementById('ctl-toggle');
+  if (!btn) return;
+  var box = btn.parentNode;
+  var count = box.querySelectorAll('.ctl-group .ctl').length;
+  var labelFold = '收纳 ' + count + ' 键';
+  var labelOpen = '展开 ' + count + ' 键';
+  function apply(folded) {
+    box.classList.toggle('folded', folded);
+    btn.textContent = folded ? labelOpen : labelFold;
+    btn.setAttribute('aria-expanded', String(!folded));
+  }
+  btn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    apply(!box.classList.contains('folded'));
+  });
+})();
+</script></body>
 </html>

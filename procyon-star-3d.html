@@ -99,6 +99,9 @@
     .badge { top: 104px; font-size: 10px; border-radius: 14px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  /* fold: collapse control bar when it holds more than 4 keys */
+  .ctl-group { display: contents; }
+  .controls.folded .ctl-group { display: none; }
 </style>
 </head>
 <body>
@@ -121,6 +124,8 @@
 <div class="badge" id="badge">南河三双星系统</div>
 
 <div class="controls" aria-label="南河三三维动画控制">
+  <button class="ctl ctl-toggle" id="ctl-toggle" aria-expanded="true">收纳 17 键</button>
+  <div class="ctl-group">
   <button type="button" class="ctl" id="btn-pause" data-action="pause">暂停<kbd>␣</kbd></button>
   <button type="button" class="ctl" id="btn-speed" data-action="speed">速度 ×1<kbd>S</kbd></button>
   <button type="button" class="ctl" id="btn-view" data-action="view">自由视角<kbd>V</kbd></button>
@@ -138,6 +143,8 @@
   <button type="button" class="ctl" id="btn-pulse" data-action="pulsation">主星脉动<kbd>P</kbd></button>
   <button type="button" class="ctl" id="btn-inclination" data-action="inclination">轨道倾角<kbd>I</kbd></button>
   <button type="button" class="ctl" id="btn-reset" data-action="reset">重置视角<kbd>R</kbd></button>
+
+  </div>
 </div>
 
 <aside class="panel" id="panel" aria-live="polite">
@@ -813,5 +820,23 @@ camera.position.copy(pathPoints[0]); camera.lookAt(ORIGIN);
 animate();
 setTimeout(() => document.getElementById('loader').classList.add('hide'),450);
 </script>
-</body>
+<script>
+(function () {
+  var btn = document.getElementById('ctl-toggle');
+  if (!btn) return;
+  var box = btn.parentNode;
+  var count = box.querySelectorAll('.ctl-group .ctl').length;
+  var labelFold = '收纳 ' + count + ' 键';
+  var labelOpen = '展开 ' + count + ' 键';
+  function apply(folded) {
+    box.classList.toggle('folded', folded);
+    btn.textContent = folded ? labelOpen : labelFold;
+    btn.setAttribute('aria-expanded', String(!folded));
+  }
+  btn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    apply(!box.classList.contains('folded'));
+  });
+})();
+</script></body>
 </html>

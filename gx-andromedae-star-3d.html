@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="icon" href="data:," />
+<title>仙女座 GX 3D · 双红矮星系统（GX And A + B）</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; }
+  body { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; color: #fff0dc; }
+  canvas { display: block; }
+
+  .vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(ellipse at center,
+      rgba(0,0,0,0) 48%, rgba(12,4,2,.30) 76%, rgba(0,0,0,.88) 100%);
+  }
+  .hud { position: fixed; z-index: 6; pointer-events: none; text-shadow: 0 2px 14px rgba(0,0,0,.95); }
+  .hud.tl { top: 22px; left: 28px; max-width: min(720px, calc(100vw - 56px)); }
+  .hud.tr { top: 24px; right: 28px; text-align: right; }
+  .hud h1 { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #fff3e2; }
+  .hud .sub { margin-top: 6px; font-size: 12.5px; letter-spacing: 1px; opacity: .74; color: #f5d8b4; }
+  .hud .hint { font-size: 11.5px; letter-spacing: .7px; opacity: .62; line-height: 1.75; color: #ffd9bf; }
+  #orbit-readout { margin-top: 9px; color: #ffcf9a; opacity: .78; }
+
+  .badge {
+    position: fixed; top: 26px; left: 50%; transform: translate(-50%, -10px) scale(.96);
+    z-index: 9; max-width: min(680px, calc(100vw - 40px)); padding: 9px 17px;
+    border: 1px solid rgba(255,196,140,.38); border-radius: 999px;
+    background: rgba(30,18,14,.86); color: #ffe4c4; font-size: 11.5px;
+    letter-spacing: .08em; text-align: center; backdrop-filter: blur(10px);
+    box-shadow: 0 0 30px rgba(255,120,60,.16); opacity: 0; pointer-events: none;
+    transition: opacity .3s ease, transform .3s ease;
+  }
+  .badge.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
+  .controls {
+    position: fixed; left: 26px; bottom: 24px; z-index: 30;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    max-width: calc(100vw - 410px);
+  }
+  button.ctl {
+    appearance: none; padding: 8px 12px; border-radius: 999px;
+    border: 1px solid rgba(255,205,160,.25); background: rgba(26,17,14,.80);
+    color: #ffe6cc; font-size: 10.5px; letter-spacing: .08em; cursor: pointer;
+    backdrop-filter: blur(10px); transition: border-color .2s, background .2s, box-shadow .2s;
+    font-family: inherit;
+  }
+  button.ctl:hover, button.ctl:focus-visible {
+    outline: none; border-color: rgba(255,212,165,.72); background: rgba(56,36,28,.92);
+    box-shadow: 0 0 20px rgba(255,150,80,.18);
+  }
+  button.ctl.on { border-color: rgba(255,164,120,.70); background: rgba(96,48,32,.72); color: #fff1e2; }
+  button.ctl kbd {
+    margin-left: 6px; padding: 1px 5px; border-radius: 5px;
+    border: 1px solid rgba(255,220,195,.25); background: rgba(255,235,220,.06);
+    font-size: 9px; letter-spacing: 0; color: #ffdcc2; font-family: inherit;
+  }
+
+  .panel {
+    position: fixed; right: 26px; bottom: 24px; z-index: 31;
+    width: 348px; max-width: calc(100vw - 52px); padding: 18px 22px 20px;
+    border: 1px solid rgba(255,205,175,.25); border-radius: 16px;
+    background: linear-gradient(155deg, rgba(38,24,20,.95), rgba(12,7,6,.93));
+    backdrop-filter: blur(14px); box-shadow: 0 22px 60px rgba(0,0,0,.62);
+    opacity: 0; transform: translateY(18px); pointer-events: none;
+    transition: opacity .35s ease, transform .4s cubic-bezier(.2,.8,.2,1);
+  }
+  .panel.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+  .panel .eyebrow { font-size: 9.5px; letter-spacing: .16em; color: #ffb98e; }
+  .panel h2 { margin-top: 8px; font-size: 20px; font-weight: 600; letter-spacing: .05em; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 12px currentColor; flex: none; }
+  .panel p { margin-top: 11px; font-size: 12px; line-height: 1.72; color: #f1e4d9; }
+  .panel .close {
+    position: absolute; top: 9px; right: 11px; cursor: pointer; width: 24px; height: 24px;
+    line-height: 24px; text-align: center; color: #e5c8b4; font-size: 17px; border-radius: 50%;
+  }
+  .panel .close:hover, .panel .close:focus-visible { color: #fff; background: rgba(255,255,255,.08); outline: none; }
+  .facts { margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; padding-top: 12px; border-top: 1px solid rgba(255,205,175,.15); }
+  .facts .fk { font-size: 9.5px; letter-spacing: .09em; color: #e3b697; }
+  .facts .fv { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 500; color: #fff1df; }
+
+  .loader {
+    position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+    background: #000; color: #ffcfa8; font-size: 15px; letter-spacing: 4px; transition: opacity .7s ease;
+  }
+  .loader.hide { opacity: 0; pointer-events: none; }
+
+  @media (max-width: 1420px) { .hud.tr { display: none; } .controls { max-width: calc(100vw - 400px); } }
+  @media (max-width: 820px) {
+    .hud.tl { top: 16px; left: 16px; max-width: calc(100vw - 32px); }
+    .hud h1 { font-size: 18px; }
+    .hud .sub { font-size: 10.5px; line-height: 1.55; }
+    .controls { left: 12px; bottom: 12px; max-width: calc(100vw - 24px); gap: 6px; }
+    button.ctl { padding: 7px 9px; font-size: 9.5px; }
+    button.ctl kbd { margin-left: 4px; padding: 1px 4px; }
+    .panel { left: 12px; right: 12px; bottom: 12px; width: auto; max-width: none; max-height: 52vh; overflow-y: auto; }
+    .badge { top: 104px; font-size: 10px; border-radius: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  /* fold: collapse control bar when it holds more than 4 keys */
+  .ctl-group { display: contents; }
+  .controls.folded .ctl-group { display: none; }
+</style>
+</head>
+<body>
+<div class="vignette"></div>
+
+<div class="hud tl">
+  <h1>仙女座 · GX 双红矮星系统</h1>
+  <div class="sub">GX And A（M1.4V 红矮星）+ GX And B（M4.1V 红矮星）· 距地约 11.62 光年</div>
+  <div class="sub" style="opacity:.48">※ 轨道采用开普勒方程；轨道距离与天体尺寸分别压缩，光晕、剖面及演化均为示意 · 行星 b、c 未按比例绘制</div>
+</div>
+
+<div class="hud tr">
+  <div class="hint">拖拽旋转 · 滚轮缩放 · 点击天体查看档案</div>
+  <div class="hint">空格 暂停 · S 速度 · V 视角 · L 标签 · O 轨道</div>
+  <div class="hint">A 主星 · B 伴星 · G 质心 · E 演化 · T 比例</div>
+  <div class="hint">C 主星剖面 · W 伴星剖面 · P 自转光变</div>
+  <div class="hint">F 耀斑 · M 星斑 · N 太阳方向 · I 倾角 · D 标尺 · R 重置</div>
+  <div class="hint" id="orbit-readout">当前间距 -- AU · 偏心率 0.73</div>
+</div>
+
+<div class="badge" id="badge">仙女座 GX 双星系统</div>
+
+<div class="controls" aria-label="仙女座 GX 三维动画控制">
+  <button class="ctl ctl-toggle" id="ctl-toggle" aria-expanded="true">收纳 19 键</button>
+  <div class="ctl-group">
+  <button type="button" class="ctl" id="btn-pause" data-action="pause">暂停<kbd>␣</kbd></button>
+  <button type="button" class="ctl" id="btn-speed" data-action="speed">速度 ×1<kbd>S</kbd></button>
+  <button type="button" class="ctl" id="btn-view" data-action="view">自由视角<kbd>V</kbd></button>
+  <button type="button" class="ctl" id="btn-labels" data-action="labels">标签<kbd>L</kbd></button>
+  <button type="button" class="ctl" id="btn-orbits" data-action="orbits">轨道线<kbd>O</kbd></button>
+  <button type="button" class="ctl" id="btn-focus-a" data-action="focusA">主星 A<kbd>A</kbd></button>
+  <button type="button" class="ctl" id="btn-focus-b" data-action="focusB">伴星 B<kbd>B</kbd></button>
+  <button type="button" class="ctl" id="btn-bary" data-action="barycenter">公共质心<kbd>G</kbd></button>
+  <button type="button" class="ctl" id="btn-evolution" data-action="evolution">双星演化<kbd>E</kbd></button>
+  <button type="button" class="ctl" id="btn-scale" data-action="scale">比例：视觉<kbd>T</kbd></button>
+  <button type="button" class="ctl" id="btn-structure-a" data-action="structureA">主星剖面<kbd>C</kbd></button>
+  <button type="button" class="ctl" id="btn-structure-b" data-action="structureB">伴星剖面<kbd>W</kbd></button>
+  <button type="button" class="ctl" id="btn-pulse" data-action="pulsation">自转光变<kbd>P</kbd></button>
+  <button type="button" class="ctl" id="btn-flare" data-action="flare">耀斑<kbd>F</kbd></button>
+  <button type="button" class="ctl" id="btn-spots" data-action="spots">星斑<kbd>M</kbd></button>
+  <button type="button" class="ctl" id="btn-sun" data-action="sun">太阳方向<kbd>N</kbd></button>
+  <button type="button" class="ctl" id="btn-inclination" data-action="inclination">轨道倾角<kbd>I</kbd></button>
+  <button type="button" class="ctl" id="btn-ruler" data-action="ruler">距离标尺<kbd>D</kbd></button>
+  <button type="button" class="ctl" id="btn-reset" data-action="reset">重置视角<kbd>R</kbd></button>
+
+  </div>
+</div>
+
+<aside class="panel" id="panel" aria-live="polite">
+  <span class="close" id="panel-close" role="button" tabindex="0" aria-label="关闭天体档案">×</span>
+  <div class="eyebrow" id="p-unit">天体档案</div>
+  <h2><span class="dot" id="p-dot"></span><span id="p-name"></span></h2>
+  <p id="p-desc"></p>
+  <div class="facts" id="p-facts"></div>
+</aside>
+
+<div class="loader" id="loader">正在生成仙女座 GX 双星系统…</div>
+
+<script id="orbital-core">
+(function (root) {
+  const TAU = Math.PI * 2;
+  const CONFIG = Object.freeze({
+    periodYears: 1253,
+    eccentricity: 0.73,
+    semiMajorAU: 96,
+    inclinationDeg: 36.7,
+    massA: 0.393,
+    massB: 0.160,
+    distanceLY: 11.62
+  });
+
+  function solveKepler(meanAnomaly, eccentricity) {
+    let M = ((meanAnomaly % TAU) + TAU) % TAU;
+    if (M > Math.PI) M -= TAU;
+    let E = M + eccentricity * Math.sin(M);
+    for (let i = 0; i < 14; i++) {
+      E -= (E - eccentricity * Math.sin(E) - M) / (1 - eccentricity * Math.cos(E));
+    }
+    return E;
+  }
+
+  function relativeOrbit(meanAnomaly) {
+    const a = CONFIG.semiMajorAU;
+    const e = CONFIG.eccentricity;
+    const E = solveKepler(meanAnomaly, e);
+    return {
+      x: a * (Math.cos(E) - e),
+      z: a * Math.sqrt(1 - e * e) * Math.sin(E),
+      r: a * (1 - e * Math.cos(E)),
+      E
+    };
+  }
+
+  function binaryPositions(meanAnomaly) {
+    const rel = relativeOrbit(meanAnomaly);
+    const totalMass = CONFIG.massA + CONFIG.massB;
+    const fa = CONFIG.massB / totalMass;
+    const fb = CONFIG.massA / totalMass;
+    return {
+      a: { x: -rel.x * fa, z: -rel.z * fa },
+      b: { x: rel.x * fb, z: rel.z * fb },
+      separationAU: rel.r
+    };
+  }
+
+  root.GXAndCore = Object.freeze({ CONFIG, solveKepler, relativeOrbit, binaryPositions });
+})(globalThis);
+</script>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const { CONFIG, solveKepler, relativeOrbit, binaryPositions } = window.GXAndCore;
+const TAU = Math.PI * 2;
+const AU_SCALE = 0.22;
+const STAR_A_R = 2.5;
+const STAR_B_R = 1.0;
+const BINARY_SECONDS = 52;
+const TRUE_B_SCALE = (0.20 / 0.385) * (STAR_A_R / STAR_B_R);
+const ORIGIN = new THREE.Vector3();
+const SUN_DIR = new THREE.Vector3(-0.55, 0.42, 0.72).normalize();
+
+/* 实测参数取近似值；结构、光晕、星斑、耀斑与未来演化不作实测展示。 */
+const BODIES = [
+  { id: 'gxAndA', name: '仙女座 GX A', en: 'GX And A · Groombridge 34 A', kind: '红矮星 · M1.4V', color: '#ffbd86',
+    desc: '仙女座 GX A（Groombridge 34 A / Gliese 15 A）是一颗 M1.4V 红矮星，质量约为太阳的 39%，半径约 38.5%，光度仅约 2.2%。它与伴星都被归类为耀星，表面星斑与磁场活动造成自转周期性的亮度起伏。系统已确认一颗超级地球 GJ 15 A b，另有一颗候选巨行星。',
+    facts: [['光谱型','M1.4V'],['质量','≈ 0.393 M☉'],['半径','≈ 0.385 R☉'],['表面温度','≈ 3,607 K'],['光度','≈ 0.0225 L☉'],['宜居带','≈ 0.11–0.24 AU'],['已确认行星','GJ 15 A b（超级地球）'],['变星类型','耀星 / BY Dra']] },
+  { id: 'gxAndB', name: '仙女座 GX B', en: 'GX And B · Groombridge 34 B', kind: '红矮星 · M4.1V', color: '#ff9b68',
+    desc: '仙女座 GX B（Groombridge 34 B / Gliese 15 B）是一颗更暗的 M4.1V 红矮星，质量约 0.16 M☉。恒星内部以对流为主，能量靠等离子体翻滚向外输送，因此表面活动强烈，同样属于耀星。它与主星沿偏心率约 0.73 的长椭圆轨道互相绕转，最近时相距约 26 AU。',
+    facts: [['光谱型','M4.1V'],['质量','≈ 0.16 M☉'],['半径','≈ 0.20 R☉（模型）'],['表面温度','≈ 3,300 K'],['光度','≈ 0.002 L☉'],['内部结构','全对流'],['变星类型','耀星'],['显示','默认放大约 1.3 倍']] },
+  { id: 'barycenter', name: '双星公共质心', en: 'Barycenter', kind: '轨道动力学', color: '#ffeede',
+    desc: '仙女座 GX A 与 B 都围绕公共质心运动，并始终位于质心两侧。由于主星质量约为伴星的 2.46 倍，它的轨道更小。两星间距随椭圆轨道剧烈变化：近星点约 26 AU，远星点约 166 AU，一个完整周期约一千二百年。',
+    facts: [['总质量','≈ 0.553 M☉'],['质量比 A:B','≈ 2.46 : 1'],['轨道周期','≈ 1,253 年'],['半长轴','≈ 96 AU'],['偏心率','≈ 0.73'],['近星点','≈ 26 AU'],['远星点','≈ 166 AU'],['轨道倾角','≈ 36.7°']] },
+  { id: 'sun', name: '太阳方向', en: 'The Sun · direction marker', kind: '观测方向 · 距离未按比例', color: '#fff1ad',
+    desc: '从仙女座 GX 望向太阳，会看到太阳位于相反方向的星空中。这里只标出相对方向，没有用场景长度表示真实的 11.62 光年距离。地球上看到的 GX And 星光，也已经在太空中传播了约 11.62 年。',
+    facts: [['实际距离','≈ 11.62 光年'],['光行时','≈ 11.62 年'],['星座','仙女座'],['标记','方向示意'],['场景距离','未按比例']] }
+];
+const bodyInfo = new Map(BODIES.map(b => [b.id, b]));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050203);
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.04, 3000);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.localClippingEnabled = true;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.rotateSpeed = 0.72;
+controls.minDistance = 0.08;
+controls.maxDistance = 700;
+controls.enabled = false;
+
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+function makeCanvas(size) { const c = document.createElement('canvas'); c.width = c.height = size; return c; }
+
+function starTexture(base, dark) {
+  const S = 512, c = makeCanvas(S), x = c.getContext('2d');
+  x.fillStyle = base; x.fillRect(0, 0, S, S);
+  for (let i = 0; i < 5200; i++) {
+    const px = Math.random() * S, py = Math.random() * S;
+    const r = 0.6 + Math.random() * 3.0;
+    x.globalAlpha = 0.035 + Math.random() * 0.13;
+    x.fillStyle = Math.random() > 0.5 ? '#ffe3c2' : dark;
+    x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill();
+  }
+  for (let i = 0; i < 20; i++) {
+    const px = Math.random() * S, py = Math.random() * S, r = 4 + Math.random() * 11;
+    const g = x.createRadialGradient(px, py, 0, px, py, r);
+    g.addColorStop(0, 'rgba(120,34,10,.20)'); g.addColorStop(1, 'rgba(120,34,10,0)');
+    x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, TAU); x.fill();
+  }
+  x.globalAlpha = 1;
+  const limb = x.createRadialGradient(S/2, S/2, S*.10, S/2, S/2, S*.61);
+  limb.addColorStop(0, 'rgba(0,0,0,0)'); limb.addColorStop(1, 'rgba(86,26,6,.55)');
+  x.fillStyle = limb; x.fillRect(0, 0, S, S);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function glowTexture(inner, middle) {
+  const c = makeCanvas(256), x = c.getContext('2d');
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, inner); g.addColorStop(.18, inner); g.addColorStop(.45, middle); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function spikeTexture() {
+  const S = 256, c = makeCanvas(S), x = c.getContext('2d');
+  for (const rotation of [0, Math.PI / 2]) {
+    x.save(); x.translate(128, 128); x.rotate(rotation);
+    const g = x.createLinearGradient(-128, 0, 128, 0);
+    g.addColorStop(0, 'rgba(255,220,170,0)'); g.addColorStop(.5, 'rgba(255,235,205,.75)'); g.addColorStop(1, 'rgba(255,220,170,0)');
+    x.fillStyle = g; x.fillRect(-128, -1.2, 256, 2.4); x.restore();
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function spotTexture() {
+  const S = 512, c = makeCanvas(S), x = c.getContext('2d');
+  for (let i = 0; i < 20; i++) {
+    const px = Math.random() * S, py = Math.random() * S * .8 + S * .1;
+    const rx = 7 + Math.random() * 26, ry = rx * (1.3 + Math.random() * 1.1);
+    const g = x.createRadialGradient(0, 0, 0, 0, 0, rx);
+    g.addColorStop(0, 'rgba(48,8,0,.82)'); g.addColorStop(.5, 'rgba(66,14,2,.46)'); g.addColorStop(1, 'rgba(66,14,2,0)');
+    x.save(); x.translate(px, py); x.scale(1, ry / rx);
+    x.fillStyle = g; x.beginPath(); x.arc(0, 0, rx, 0, TAU); x.fill(); x.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function glowSprite(texture, scale, opacity = 1) {
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texture, transparent: true, opacity, blending: THREE.AdditiveBlending,
+    depthWrite: false, depthTest: true
+  }));
+  sprite.scale.set(scale, scale, 1); return sprite;
+}
+
+function makeLabel(text, color = '#ffdcb5') {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  const font = 'bold 32px "Microsoft YaHei","PingFang SC","Segoe UI",sans-serif';
+  x.font = font;
+  const pad = 20, w = Math.ceil(x.measureText(text).width) + pad * 2, h = 58, r = 11;
+  c.width = w; c.height = h; x.font = font; x.textBaseline = 'middle';
+  x.fillStyle = 'rgba(18,9,7,.74)'; x.beginPath();
+  x.moveTo(r,0); x.lineTo(w-r,0); x.quadraticCurveTo(w,0,w,r); x.lineTo(w,h-r);
+  x.quadraticCurveTo(w,h,w-r,h); x.lineTo(r,h); x.quadraticCurveTo(0,h,0,h-r);
+  x.lineTo(0,r); x.quadraticCurveTo(0,0,r,0); x.closePath(); x.fill();
+  x.strokeStyle = color; x.globalAlpha = .45; x.lineWidth = 1; x.stroke(); x.globalAlpha = 1;
+  x.fillStyle = color; x.fillText(text, pad, h/2);
+  const tex = new THREE.CanvasTexture(c); tex.minFilter = THREE.LinearFilter; tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
+  sprite.renderOrder = 999; sprite.userData.aspect = w / h; return sprite;
+}
+
+function ringLine(radius, color, opacity, track = true) {
+  const pts = [];
+  for (let i = 0; i <= 220; i++) {
+    const a = i / 220 * TAU; pts.push(new THREE.Vector3(Math.cos(a)*radius, 0, Math.sin(a)*radius));
+  }
+  const line = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false })
+  );
+  if (track) orbitLines.push(line); return line;
+}
+
+function starfield() {
+  const n = 6000, pos = new Float32Array(n*3), col = new Float32Array(n*3);
+  for (let i = 0; i < n; i++) {
+    const theta = Math.random()*TAU, phi = Math.acos(2*Math.random()-1), r = 340+Math.random()*850;
+    pos[i*3] = r*Math.sin(phi)*Math.cos(theta); pos[i*3+1] = r*Math.cos(phi); pos[i*3+2] = r*Math.sin(phi)*Math.sin(theta);
+    const b = .52+Math.random()*.48, warm = Math.random() > .68;
+    col[i*3] = b; col[i*3+1] = b*(warm?.86:.94); col[i*3+2] = b*(warm?.68:1);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos,3)); g.setAttribute('color', new THREE.BufferAttribute(col,3));
+  return new THREE.Points(g, new THREE.PointsMaterial({ size: 1.45, vertexColors: true, transparent: true, opacity: .92, sizeAttenuation: true, depthWrite: false }));
+}
+
+const orbitLines = [], allLabels = [], clickable = [];
+const bodyMesh = new Map();
+const stars = starfield(); scene.add(stars);
+scene.add(new THREE.AmbientLight(0x3a2433, .5));
+
+const systemPlane = new THREE.Group();
+systemPlane.rotation.x = THREE.MathUtils.degToRad(CONFIG.inclinationDeg);
+scene.add(systemPlane);
+
+function registerBody(id, mesh, radius) {
+  mesh.userData.bodyId = id; clickable.push(mesh); bodyMesh.set(id, { mesh, radius });
+}
+
+function createStar(id, radius, texture, glowColor, glowMid, labelText, labelColor, lightHex, lightPower) {
+  const group = new THREE.Group(), surface = new THREE.Group(), corona = new THREE.Group();
+  group.add(surface, corona);
+  const mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 64, 64),
+    new THREE.MeshBasicMaterial({ map: texture, color: 0xffffff })
+  );
+  surface.add(mesh);
+  const spots = new THREE.Mesh(
+    new THREE.SphereGeometry(radius*1.004, 56, 56),
+    new THREE.MeshBasicMaterial({ map: spotTexture(), transparent: true, depthWrite: false })
+  );
+  spots.visible = false; surface.add(spots);
+  const tex = glowTexture(glowColor, glowMid);
+  const inner = glowSprite(tex, radius*2.25, .82), mid = glowSprite(tex, radius*3.7, .34);
+  const outer = glowSprite(tex, radius*6.0, .12);
+  corona.add(inner, mid, outer);
+  if (id === 'gxAndA') corona.add(glowSprite(spikeTexture(), radius*4.6, .14));
+  const light = new THREE.PointLight(lightHex, lightPower, 0, 1.2);
+  group.add(light);
+  const label = makeLabel(labelText, labelColor); label.position.y = radius + 1.45; group.add(label); allLabels.push(label);
+  const hit = new THREE.Mesh(
+    new THREE.SphereGeometry(Math.max(radius*1.15, .8), 16, 16),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  group.add(hit); registerBody(id, hit, radius);
+  systemPlane.add(group);
+  return { group, surface, corona, mesh, spots, inner, mid, outer, light, label, hit };
+}
+
+const starA = createStar('gxAndA', STAR_A_R, starTexture('#ffcf9d', '#8a3a16'), '#ffbf80', 'rgba(255,120,45,.16)', '仙女座 GX A', '#ffd2a4', 0xff9e5e, 9);
+const starB = createStar('gxAndB', STAR_B_R, starTexture('#ffb389', '#7a2c10'), '#ff9a63', 'rgba(255,95,40,.17)', '仙女座 GX B', '#ffb68a', 0xff7c46, 3.4);
+
+function binaryOrbitLine(which, color) {
+  const pts = [];
+  for (let i = 0; i <= 360; i++) {
+    const p = binaryPositions(i/360*TAU)[which]; pts.push(new THREE.Vector3(p.x*AU_SCALE, 0, p.z*AU_SCALE));
+  }
+  const line = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color, transparent: true, opacity: .34, depthWrite: false })
+  );
+  orbitLines.push(line); systemPlane.add(line); return line;
+}
+binaryOrbitLine('a', 0xffb472);
+binaryOrbitLine('b', 0xff8a55);
+
+for (const [mean, color] of [[0,0xffb678],[Math.PI,0xff9060]]) {
+  const p = binaryPositions(mean).b;
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(.13,12,12), new THREE.MeshBasicMaterial({ color, transparent:true, opacity:.8 }));
+  marker.position.set(p.x*AU_SCALE,0,p.z*AU_SCALE); systemPlane.add(marker); orbitLines.push(marker);
+}
+
+/* 公共质心与实时距离连线 */
+const baryGroup = new THREE.Group(); baryGroup.visible = false; systemPlane.add(baryGroup);
+const baryCore = new THREE.Mesh(new THREE.SphereGeometry(.16,18,18), new THREE.MeshBasicMaterial({ color: 0xfff1e2 }));
+baryGroup.add(baryCore);
+const crossMat = new THREE.LineBasicMaterial({ color: 0xffe3cf, transparent: true, opacity: .55 });
+for (const pts of [[new THREE.Vector3(-.9,0,0),new THREE.Vector3(.9,0,0)],[new THREE.Vector3(0,-.9,0),new THREE.Vector3(0,.9,0)],[new THREE.Vector3(0,0,-.9),new THREE.Vector3(0,0,.9)]]) {
+  baryGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), crossMat));
+}
+const baryHit = new THREE.Mesh(new THREE.SphereGeometry(.85,12,12), new THREE.MeshBasicMaterial({ transparent:true, opacity:0, depthWrite:false }));
+baryGroup.add(baryHit); registerBody('barycenter', baryHit, .4);
+const baryLabel = makeLabel('公共质心 · 两星始终反向', '#fff0e2'); baryLabel.position.y = 1.8; baryGroup.add(baryLabel); allLabels.push(baryLabel);
+const separationPositions = new Float32Array(6);
+const separationGeo = new THREE.BufferGeometry(); separationGeo.setAttribute('position', new THREE.BufferAttribute(separationPositions,3));
+const separationLine = new THREE.Line(separationGeo, new THREE.LineDashedMaterial({ color: 0xffdcc4, transparent:true, opacity:.5, dashSize:.5, gapSize:.35, depthWrite:false }));
+baryGroup.add(separationLine);
+
+/* 太阳方向 */
+const sunGroup = new THREE.Group(); sunGroup.visible = false; scene.add(sunGroup);
+const sunPos = SUN_DIR.clone().multiplyScalar(320);
+const sunCore = new THREE.Mesh(new THREE.SphereGeometry(1.45,24,24), new THREE.MeshBasicMaterial({ color:0xfff2b0 }));
+sunCore.position.copy(sunPos); sunGroup.add(sunCore); registerBody('sun',sunCore,1.45);
+const sunHalo = glowSprite(glowTexture('#fff7d5','rgba(255,210,90,.20)'),24,.72); sunHalo.position.copy(sunPos); sunGroup.add(sunHalo);
+const sunLabel = makeLabel('太阳方向 · 11.62 光年（距离示意）','#fff0a6'); sunLabel.position.copy(sunPos).add(new THREE.Vector3(0,5,0)); sunGroup.add(sunLabel); allLabels.push(sunLabel);
+const sunLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([ORIGIN,sunPos]), new THREE.LineDashedMaterial({ color:0xffe5a0, transparent:true, opacity:.3, dashSize:4, gapSize:4, depthWrite:false }));
+sunLine.computeLineDistances(); sunGroup.add(sunLine);
+
+/* 轨道倾角参照系 */
+const inclinationGroup = new THREE.Group(); inclinationGroup.visible = false; scene.add(inclinationGroup);
+inclinationGroup.add(ringLine(30,0xb08a7a,.20,false));
+const orbitNormal = new THREE.Vector3(0,1,0).applyAxisAngle(new THREE.Vector3(1,0,0),THREE.MathUtils.degToRad(CONFIG.inclinationDeg));
+for (const [dir,color] of [[new THREE.Vector3(0,1,0),0xbfa08e],[orbitNormal,0xffc078]]) {
+  inclinationGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([ORIGIN,dir.clone().multiplyScalar(26)]),new THREE.LineBasicMaterial({ color, transparent:true, opacity:.65 })));
+}
+const arcPts = [];
+for (let i=0;i<=48;i++) arcPts.push(new THREE.Vector3(0,1,0).lerp(orbitNormal,i/48).normalize().multiplyScalar(16));
+inclinationGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts),new THREE.LineBasicMaterial({ color:0xffd6a4,transparent:true,opacity:.85 })));
+const incLabel = makeLabel('轨道倾角 ≈ 36.7° · 金色为轨道法线','#ffd8a8'); incLabel.position.copy(new THREE.Vector3(0,1,0).lerp(orbitNormal,.55).normalize().multiplyScalar(20)); inclinationGroup.add(incLabel); allLabels.push(incLabel);
+
+/* 距离标尺：每格 20 AU */
+const rulerGroup = new THREE.Group(); rulerGroup.visible = false; systemPlane.add(rulerGroup);
+const RULER_STEP = 20, RULER_MAX = 100;
+const rulerPts = [new THREE.Vector3(0,.04,0), new THREE.Vector3(RULER_MAX*AU_SCALE,.04,0)];
+const rulerLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(rulerPts), new THREE.LineDashedMaterial({ color:0xffcfa2, transparent:true, opacity:.5, dashSize:.4, gapSize:.3, depthWrite:false }));
+rulerLine.computeLineDistances(); rulerGroup.add(rulerLine);
+for (let au = 0; au <= RULER_MAX; au += RULER_STEP) {
+  const x = au*AU_SCALE, h = au % 40 === 0 ? 1.1 : .6;
+  rulerGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,.04,0), new THREE.Vector3(x,.04+h,0)]), new THREE.LineBasicMaterial({ color:0xffd8b0, transparent:true, opacity:.55 })));
+}
+const rulerLabel = makeLabel('AU 标尺 · 每格 20 AU（距离已压缩）','#ffd6ae');
+rulerLabel.position.set(RULER_MAX*AU_SCALE+3.4, 1.5, 0); rulerGroup.add(rulerLabel); allLabels.push(rulerLabel);
+
+/* 耀斑：两颗星表面随机爆发 */
+function makeFlare(star, radius) {
+  const sprite = glowSprite(glowTexture('#fff8e4','rgba(255,145,55,.32)'), radius*1.5, 0);
+  sprite.visible = false; star.group.add(sprite); return sprite;
+}
+const flareA = makeFlare(starA, STAR_A_R), flareB = makeFlare(starB, STAR_B_R);
+const flareState = { sprite: null, star: null, t: 0, base: 1, cooldown: 2.4 };
+
+/* 可点击高亮 */
+const highlight = new THREE.Mesh(new THREE.RingGeometry(1,1.16,56),new THREE.MeshBasicMaterial({ color:0xffd2a2,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false }));
+highlight.visible = false; scene.add(highlight);
+
+/* 恒星剖面：剪切半球 + 朝向相机的分层截面 */
+function cutMaterial(color, plane, opacity = 1) {
+  return new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, side:THREE.DoubleSide, clippingPlanes:[plane] });
+}
+function makeCutFace(rings, labels) {
+  const group = new THREE.Group();
+  rings.forEach((r,i) => {
+    const geo = r.inner === 0 ? new THREE.CircleGeometry(r.outer,96) : new THREE.RingGeometry(r.inner,r.outer,96);
+    const mesh = new THREE.Mesh(geo,new THREE.MeshBasicMaterial({ color:r.color,transparent:true,opacity:r.opacity,side:THREE.DoubleSide,depthWrite:false }));
+    mesh.position.z = i*.012; group.add(mesh);
+  });
+  labels.forEach(l => { const s = makeLabel(l.text,l.color); s.position.set(l.x,l.y,.1); s.userData.fixed = l.size || .8; group.add(s); allLabels.push(s); });
+  group.visible = false; scene.add(group); return group;
+}
+
+const planeA = new THREE.Plane(new THREE.Vector3(0,0,1),0);
+const innerA = new THREE.Group(); innerA.visible = false; starA.surface.add(innerA);
+const radiativeA = new THREE.Mesh(new THREE.SphereGeometry(STAR_A_R*.72,48,48),cutMaterial(0xffb163,planeA,.9));
+const coreA = new THREE.Mesh(new THREE.SphereGeometry(STAR_A_R*.28,40,40),cutMaterial(0xfff2cc,planeA));
+innerA.add(radiativeA,coreA);
+const faceA = makeCutFace([
+  { inner:STAR_A_R*.73,outer:STAR_A_R,color:0xe07a32,opacity:.9 },
+  { inner:STAR_A_R*.29,outer:STAR_A_R*.72,color:0xffc06a,opacity:.9 },
+  { inner:0,outer:STAR_A_R*.28,color:0xfff2cc,opacity:.98 }
+],[
+  { text:'对流包层',color:'#ffb277',x:-3.9,y:2.0,size:.85 },
+  { text:'薄辐射层',color:'#ffd39a',x:-3.7,y:1.05,size:.85 },
+  { text:'核心',color:'#fff3cf',x:-3.2,y:.2,size:.85 }
+]);
+
+const planeB = new THREE.Plane(new THREE.Vector3(0,0,1),0);
+const innerB = new THREE.Group(); innerB.visible = false; starB.surface.add(innerB);
+const coreB = new THREE.Mesh(new THREE.SphereGeometry(STAR_B_R*.8,40,40),cutMaterial(0xffe6bf,planeB));
+innerB.add(coreB);
+const faceB = makeCutFace([
+  { inner:STAR_B_R*.78,outer:STAR_B_R,color:0xd2692e,opacity:.95 },
+  { inner:0,outer:STAR_B_R*.77,color:0xffe2b0,opacity:.96 }
+],[
+  { text:'全对流包层',color:'#ffb989',x:-1.55,y:.75,size:.3 },
+  { text:'核心（模型）',color:'#ffe9c6',x:-1.55,y:-.75,size:.3 }
+]);
+
+const pathPoints = [
+  new THREE.Vector3(0,42,64), new THREE.Vector3(30,24,48), new THREE.Vector3(16,13,30),
+  new THREE.Vector3(-24,29,-39), new THREE.Vector3(-8,55,-60), new THREE.Vector3(-38,25,30)
+];
+const posCurve = new THREE.CatmullRomCurve3(pathPoints,true,'catmullrom',.5);
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _normal = new THREE.Vector3();
+
+let mode = 'cruise';
+let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let speedFactor = 1, cruiseT = 0, simTime = 0, orbitMean = .82;
+let labelsVisible = true, orbitsVisible = true;
+let baryOn = false, evolutionOn = false, sunOn = false, trueScale = false;
+let structureAOn = false, structureBOn = false, pulsationOn = false, inclinationOn = false;
+let flareOn = false, spotsOn = false, rulerOn = false;
+let evolutionPhase = 0, evolutionStage = -1;
+let selectedId = null, hoveredId = null, followTarget = null;
+let cruiseLookTarget = ORIGIN.clone();
+const lastFollowPosition = new THREE.Vector3();
+
+const badge = document.getElementById('badge');
+let badgeTimer;
+function notify(text) {
+  badge.textContent = text; badge.classList.add('show'); clearTimeout(badgeTimer);
+  badgeTimer = setTimeout(() => badge.classList.remove('show'),2500);
+}
+function kbd(text) { const k = document.createElement('kbd'); k.textContent = text; return k; }
+function setButtonText(action,text) {
+  const btn = document.querySelector(`[data-action="${action}"]`);
+  const key = btn.querySelector('kbd').textContent; btn.replaceChildren(document.createTextNode(text),kbd(key));
+}
+function setToggle(action,on) {
+  const btn = document.querySelector(`[data-action="${action}"]`); btn.classList.toggle('on',on); btn.setAttribute('aria-pressed',String(on));
+}
+
+const panel = document.getElementById('panel');
+function showPanel(id) {
+  const b = bodyInfo.get(id); if (!b) return;
+  document.getElementById('p-unit').textContent = `${b.kind} · ${b.en}`;
+  document.getElementById('p-name').textContent = b.name;
+  const dot = document.getElementById('p-dot'); dot.style.background = b.color; dot.style.color = b.color;
+  document.getElementById('p-desc').textContent = b.desc;
+  const facts = document.getElementById('p-facts'); facts.innerHTML = '';
+  b.facts.forEach(([key,value]) => {
+    const box = document.createElement('div'), k = document.createElement('div'), v = document.createElement('strong');
+    k.className = 'fk'; k.textContent = key; v.className = 'fv'; v.textContent = value;
+    box.append(k,v); facts.appendChild(box);
+  });
+  panel.classList.add('show');
+}
+function hidePanel() { panel.classList.remove('show'); }
+
+function enterFree() {
+  if (mode === 'free') return;
+  mode = 'free'; controls.target.copy(cruiseLookTarget); controls.enabled = true; setButtonText('view','自动巡航');
+}
+function enterCruise(force = false) {
+  if (mode === 'cruise' && !force) return;
+  mode = 'cruise'; controls.enabled = false; clearSelection(); if (force) cruiseT = 0; setButtonText('view','自由视角');
+}
+function updateFocusButtons() {
+  setToggle('focusA',selectedId === 'gxAndA'); setToggle('focusB',selectedId === 'gxAndB');
+}
+function clearSelection() { selectedId = null; followTarget = null; hidePanel(); updateFocusButtons(); }
+function focusDistance(id) {
+  if (id === 'gxAndA') return Math.max(10.5,bodyMesh.get(id).radius*4.4);
+  if (id === 'gxAndB') return trueScale ? 1.0 : 3.8;
+  return id === 'sun' ? 18 : 15;
+}
+function focusBody(id,zoom = true) {
+  const b = bodyMesh.get(id); if (!b) return;
+  selectedId = id; showPanel(id); enterFree(); followTarget = b.mesh; updateFocusButtons();
+  b.mesh.getWorldPosition(_v1); lastFollowPosition.copy(_v1); controls.target.copy(_v1);
+  if (zoom) {
+    _v2.copy(camera.position).sub(_v1);
+    if (_v2.lengthSq() < .001) _v2.set(1,.45,1);
+    _v2.normalize(); camera.position.copy(_v1).addScaledVector(_v2,focusDistance(id));
+  }
+}
+function toggleFocus(id) { if (selectedId === id) clearSelection(); else focusBody(id); }
+
+function setTrueScale(on) {
+  if (on && structureBOn) setStructureB(false);
+  trueScale = on; setToggle('scale',on); setButtonText('scale',on ? '比例：真实半径' : '比例：视觉');
+  notify(on ? '真实半径比：A ≈ 0.385 R☉，B ≈ 0.20 R☉；光晕与标签保留' : '已恢复视觉放大比例；轨道距离仍为压缩示意');
+}
+function setPulsation(on) {
+  if (on && evolutionOn) setEvolution(false);
+  pulsationOn = on; setToggle('pulsation',on);
+  notify(on ? '自转光变：星斑随自转进出视野，亮度周期性起伏（振幅已放大）' : '已关闭自转光变示意');
+}
+function setEvolution(on) {
+  evolutionOn = on; setToggle('evolution',on); setButtonText('evolution',on ? '停止演化' : '双星演化');
+  if (on) {
+    evolutionPhase = 0; evolutionStage = -1; setStructureA(false); setPulsation(false); setTrueScale(false);
+    notify('双星演化演示：红矮星燃烧极慢，最终成为白矮星，时间与尺寸均为示意');
+  } else {
+    evolutionStage = -1; starA.mesh.material.color.setHex(0xffffff);
+    notify('已返回仙女座 GX 当前状态');
+  }
+}
+function setStructureA(on) {
+  if (on && evolutionOn) setEvolution(false);
+  structureAOn = on; innerA.visible = on; faceA.visible = on; starA.corona.visible = !on;
+  starA.spots.visible = spotsOn && !on;
+  starA.mesh.material.clippingPlanes = on ? [planeA] : []; starA.mesh.material.needsUpdate = true;
+  setToggle('structureA',on); if (on) focusBody('gxAndA');
+  notify(on ? '主星剖面：以对流为主，只有很薄的辐射层与核心（模型示意）' : '已关闭主星剖面');
+}
+function setStructureB(on) {
+  if (on && trueScale) setTrueScale(false);
+  structureBOn = on; innerB.visible = on; faceB.visible = on; starB.corona.visible = !on;
+  starB.spots.visible = spotsOn && !on;
+  starB.mesh.material.clippingPlanes = on ? [planeB] : []; starB.mesh.material.needsUpdate = true;
+  setToggle('structureB',on); if (on) focusBody('gxAndB');
+  notify(on ? '伴星剖面：低质量红矮星接近全对流结构（模型示意）' : '已关闭伴星剖面');
+}
+
+const actions = {
+  pause() {
+    paused = !paused; setButtonText('pause',paused ? '播放' : '暂停'); setToggle('pause',paused);
+  },
+  speed() { speedFactor = speedFactor === 1 ? 2 : speedFactor === 2 ? 4 : 1; setButtonText('speed',`速度 ×${speedFactor}`); notify(`模拟速度 ×${speedFactor}`); },
+  view() { mode === 'cruise' ? enterFree() : enterCruise(true); },
+  orbits() { orbitsVisible = !orbitsVisible; orbitLines.forEach(l => l.visible = orbitsVisible); setToggle('orbits',orbitsVisible); },
+  labels() { labelsVisible = !labelsVisible; setToggle('labels',labelsVisible); },
+  focusA() { toggleFocus('gxAndA'); },
+  focusB() { toggleFocus('gxAndB'); },
+  barycenter() { baryOn = !baryOn; baryGroup.visible = baryOn; setToggle('barycenter',baryOn); if (baryOn) focusBody('barycenter'); else if (selectedId === 'barycenter') clearSelection(); },
+  evolution() { setEvolution(!evolutionOn); },
+  scale() { setTrueScale(!trueScale); },
+  structureA() { setStructureA(!structureAOn); },
+  structureB() { setStructureB(!structureBOn); },
+  pulsation() { setPulsation(!pulsationOn); },
+  flare() {
+    flareOn = !flareOn;
+    if (flareState.sprite) flareState.sprite.visible = false;
+    flareState.sprite = null; flareState.cooldown = 1.1;
+    setToggle('flare',flareOn);
+    notify(flareOn ? '耀斑模拟：随机在 A / B 表面爆发，亮度已放大' : '已关闭耀斑模拟');
+  },
+  spots() {
+    spotsOn = !spotsOn;
+    starA.spots.visible = spotsOn && !structureAOn;
+    starB.spots.visible = spotsOn && !structureBOn;
+    setToggle('spots',spotsOn);
+    notify(spotsOn ? '星斑与活动区：BY Dra 型亮度起伏的来源（示意）' : '已关闭星斑示意');
+  },
+  sun() { sunOn = !sunOn; sunGroup.visible = sunOn; setToggle('sun',sunOn); notify(sunOn ? '太阳方向已标出 · 场景距离不代表 11.62 光年' : '已隐藏太阳方向'); },
+  inclination() { inclinationOn = !inclinationOn; inclinationGroup.visible = inclinationOn; setToggle('inclination',inclinationOn); notify(inclinationOn ? '轨道倾角约 36.7° · 灰色圆环为参考平面' : '已隐藏轨道倾角参照'); },
+  ruler() { rulerOn = !rulerOn; rulerGroup.visible = rulerOn; setToggle('ruler',rulerOn); notify(rulerOn ? 'AU 标尺：每格 20 AU · 距离压缩、天体尺寸放大' : '已隐藏距离标尺'); },
+  reset() { clearSelection(); enterCruise(true); notify('已重置为自动巡航视角'); }
+};
+
+const KEY_BINDINGS = Object.freeze({
+  Space: 'pause',
+  KeyS: 'speed',
+  KeyV: 'view',
+  KeyL: 'labels',
+  KeyO: 'orbits',
+  KeyA: 'focusA',
+  KeyB: 'focusB',
+  KeyG: 'barycenter',
+  KeyE: 'evolution',
+  KeyT: 'scale',
+  KeyC: 'structureA',
+  KeyW: 'structureB',
+  KeyP: 'pulsation',
+  KeyF: 'flare',
+  KeyM: 'spots',
+  KeyN: 'sun',
+  KeyI: 'inclination',
+  KeyD: 'ruler',
+  KeyR: 'reset'
+});
+
+document.querySelectorAll('button.ctl').forEach(btn => btn.addEventListener('click',() => actions[btn.dataset.action]()));
+window.addEventListener('keydown',e => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const action = KEY_BINDINGS[e.code]; if (!action) return;
+  if (e.code === 'Space') e.preventDefault(); actions[action]();
+});
+
+function closePanel() { clearSelection(); }
+document.getElementById('panel-close').addEventListener('click',closePanel);
+document.getElementById('panel-close').addEventListener('keydown',e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); closePanel(); } });
+
+const raycaster = new THREE.Raycaster(), mouse = new THREE.Vector2();
+function setMouse(e) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  mouse.x = (e.clientX-rect.left)/rect.width*2-1; mouse.y = -(e.clientY-rect.top)/rect.height*2+1;
+}
+function isShown(obj) { let o = obj; while (o) { if (!o.visible) return false; o = o.parent; } return true; }
+function pickBody() {
+  raycaster.setFromCamera(mouse,camera);
+  const hit = raycaster.intersectObjects(clickable,false).find(h => isShown(h.object));
+  return hit ? hit.object.userData.bodyId : null;
+}
+let pointerDown = false, downX = 0, downY = 0, moved = 0;
+renderer.domElement.addEventListener('pointerdown',e => {
+  pointerDown = true; downX = e.clientX; downY = e.clientY; moved = 0; if (mode === 'cruise') enterFree();
+},true);
+renderer.domElement.addEventListener('pointermove',e => {
+  if (pointerDown) moved = Math.hypot(e.clientX-downX,e.clientY-downY);
+  if (!pointerDown || moved < 5) { setMouse(e); hoveredId = pickBody(); renderer.domElement.style.cursor = hoveredId ? 'pointer' : 'grab'; }
+});
+renderer.domElement.addEventListener('pointerup',e => {
+  if (pointerDown && moved < 6) { setMouse(e); const id = pickBody(); if (id) focusBody(id,false); else clearSelection(); }
+  pointerDown = false;
+});
+renderer.domElement.addEventListener('pointerleave',() => { pointerDown = false; hoveredId = null; });
+
+function evolutionVisual(p) {
+  const smooth = (a,b,x) => { const t = THREE.MathUtils.clamp((x-a)/(b-a),0,1); return t*t*(3-2*t); };
+  if (p < .18) return { factor:1+smooth(0,.18,p)*.05,color:0xffffff,light:9,stage:0 };
+  if (p < .42) return { factor:1.05+smooth(.18,.42,p)*.09,color:0xfff0d8,light:10,stage:1 };
+  if (p < .70) return { factor:1.14+smooth(.42,.70,p)*.40,color:0xffb066,light:12,stage:2 };
+  if (p < .86) return { factor:1.54+(0.56-1.54)*smooth(.70,.86,p),color:0xffe9d8,light:6,stage:3 };
+  return { factor:.30,color:0xdce9ff,light:2.4,stage:4 };
+}
+const EVOLUTION_TEXT = [
+  '当前附近 · 主序星阶段：对流输送能量，氢稳定燃烧',
+  '未来示意 · 氦在核心缓慢积累，亮度与半径缓慢增加',
+  '未来示意 · 红矮星缓慢增亮，始终不会膨胀成红巨星',
+  '未来示意 · 燃料耗尽，外层逐渐抛失',
+  '遥远未来 · 留下氦白矮星（时间尺度远超当前宇宙年龄）'
+];
+
+function startFlare() {
+  const useA = Math.random() < .66;
+  const star = useA ? starA : starB;
+  const radius = useA ? STAR_A_R : STAR_B_R;
+  const sprite = useA ? flareA : flareB;
+  const u = Math.random()*TAU, v = Math.acos(2*Math.random()-1);
+  sprite.position.set(Math.sin(v)*Math.cos(u), Math.cos(v), Math.sin(v)*Math.sin(u)).multiplyScalar(radius*1.02);
+  flareState.base = radius*1.45;
+  sprite.scale.setScalar(flareState.base);
+  flareState.sprite = sprite; flareState.star = useA ? 'gxAndA' : 'gxAndB'; flareState.t = 0;
+}
+
+function updateCutaway(star,plane,face,enabled) {
+  if (!enabled) return;
+  star.group.getWorldPosition(_v1); _normal.copy(camera.position).sub(_v1).normalize();
+  _v2.copy(_normal).negate(); plane.setFromNormalAndCoplanarPoint(_v2,_v1);
+  face.position.copy(_v1).addScaledVector(_normal,.025); face.quaternion.copy(camera.quaternion);
+}
+function updateHighlight() {
+  const id = selectedId || hoveredId, b = id ? bodyMesh.get(id) : null;
+  if (!b || !isShown(b.mesh)) { highlight.visible = false; return; }
+  b.mesh.getWorldPosition(_v1); highlight.position.copy(_v1); highlight.lookAt(camera.position);
+  const radius = id === 'gxAndB' && trueScale ? .26 : b.radius;
+  const s = Math.max(radius*1.38,.16); highlight.scale.set(s,s,s);
+  highlight.material.opacity = selectedId ? .82 : .40; highlight.material.color.setHex(selectedId ? 0xffd9b0 : 0xffcfa8); highlight.visible = true;
+}
+
+const clock = new THREE.Clock();
+const orbitReadout = document.getElementById('orbit-readout');
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(),.05), eff = paused ? 0 : dt*speedFactor;
+  simTime += eff; orbitMean = (orbitMean + eff*TAU/BINARY_SECONDS)%TAU;
+
+  const p = binaryPositions(orbitMean);
+  starA.group.position.set(p.a.x*AU_SCALE,0,p.a.z*AU_SCALE);
+  starB.group.position.set(p.b.x*AU_SCALE,0,p.b.z*AU_SCALE);
+  starA.mesh.rotation.y += eff*.06; starB.mesh.rotation.y += eff*.12;
+  starA.spots.rotation.y += eff*.10; starB.spots.rotation.y -= eff*.08;
+  separationPositions.set([p.a.x*AU_SCALE,0,p.a.z*AU_SCALE,p.b.x*AU_SCALE,0,p.b.z*AU_SCALE]);
+  separationGeo.attributes.position.needsUpdate = true; separationLine.computeLineDistances();
+  orbitReadout.textContent = `当前间距 ${p.separationAU.toFixed(0)} AU · 偏心率 ${CONFIG.eccentricity}`;
+
+  if (evolutionOn) evolutionPhase = Math.min(1,evolutionPhase+eff/42);
+  const evo = evolutionOn ? evolutionVisual(evolutionPhase) : { factor:1,color:0xffffff,light:9,stage:-1 };
+  if (evolutionOn && evo.stage !== evolutionStage) { evolutionStage = evo.stage; notify(EVOLUTION_TEXT[evo.stage]); }
+
+  let flareBoostA = 0, flareBoostB = 0;
+  if (flareOn) {
+    flareState.cooldown -= eff;
+    if (!flareState.sprite && flareState.cooldown <= 0) startFlare();
+    if (flareState.sprite) {
+      flareState.t += eff/1.15;
+      const k = Math.min(flareState.t,1);
+      const inten = Math.pow(Math.sin(Math.PI*k),1.4);
+      flareState.sprite.visible = inten > .01;
+      flareState.sprite.material.opacity = inten*.92;
+      flareState.sprite.scale.setScalar(flareState.base*(1+inten*1.7));
+      if (flareState.star === 'gxAndA') flareBoostA = inten; else flareBoostB = inten;
+      if (k >= 1) { flareState.sprite.visible = false; flareState.sprite = null; flareState.cooldown = 1.4+Math.random()*4.4; }
+    }
+  }
+
+  const pulse = pulsationOn ? 1+Math.sin(simTime*1.7)*.02+Math.sin(simTime*4.3)*.008 : 1;
+  const aScale = evo.factor*pulse;
+  starA.surface.scale.setScalar(aScale); starA.corona.scale.setScalar(aScale); starA.hit.scale.setScalar(aScale);
+  starA.mesh.material.color.setHex(evo.color);
+  starA.light.intensity = evo.light + (pulsationOn ? (0.5+Math.sin(simTime*1.7))*2.4 : 0) + flareBoostA*16;
+  starA.inner.material.opacity = .82+Math.sin(simTime*1.7)*.08;
+  starA.label.position.y = STAR_A_R*aScale+1.45; bodyMesh.get('gxAndA').radius = STAR_A_R*aScale;
+
+  starB.surface.scale.setScalar(trueScale ? TRUE_B_SCALE : 1);
+  starB.corona.scale.setScalar(1+Math.sin(simTime*1.2)*.025);
+  starB.light.intensity = 3.4 + (pulsationOn ? (0.5+Math.sin(simTime*1.7+.9))*1.1 : 0) + flareBoostB*11;
+  starB.label.position.y = trueScale ? 1.35 : STAR_B_R+1.25;
+  stars.rotation.y += eff*.0015;
+  if (sunOn) sunHalo.material.opacity = .62+Math.sin(simTime*1.3)*.12;
+
+  if (mode === 'cruise') {
+    cruiseT = (cruiseT+eff/74)%1; camera.position.copy(posCurve.getPointAt(cruiseT)); camera.lookAt(ORIGIN); cruiseLookTarget.copy(ORIGIN);
+  } else {
+    if (followTarget) {
+      followTarget.getWorldPosition(_v1); _v2.copy(_v1).sub(lastFollowPosition);
+      camera.position.add(_v2); controls.target.copy(_v1); lastFollowPosition.copy(_v1);
+      const minDistance = focusDistance(selectedId); _v2.copy(camera.position).sub(_v1);
+      const distance = _v2.length();
+      if (distance < minDistance) {
+        if (distance < .001) _v2.set(1,.45,1).normalize(); else _v2.multiplyScalar(1/distance);
+        camera.position.copy(_v1).addScaledVector(_v2,minDistance);
+      }
+    } else controls.target.lerp(ORIGIN,.08);
+    controls.update();
+  }
+
+  updateCutaway(starA,planeA,faceA,structureAOn);
+  updateCutaway(starB,planeB,faceB,structureBOn);
+  allLabels.forEach(label => {
+    label.getWorldPosition(_v1); const d = _v1.distanceTo(camera.position);
+    label.visible = labelsVisible && d > .45;
+    if (label.userData.fixed) {
+      const s = label.userData.fixed; label.scale.set(label.userData.aspect*s,s,1);
+    } else {
+      const s = THREE.MathUtils.clamp(d*.014,.25,3.1); label.scale.set(label.userData.aspect*s,s,1);
+    }
+  });
+  updateHighlight(); renderer.render(scene,camera);
+}
+
+setToggle('orbits',true); setToggle('labels',true);
+if (paused) { setButtonText('pause','播放'); setToggle('pause',true); }
+camera.position.copy(pathPoints[0]); camera.lookAt(ORIGIN);
+animate();
+setTimeout(() => document.getElementById('loader').classList.add('hide'),450);
+</script>
+<script>
+(function () {
+  var btn = document.getElementById('ctl-toggle');
+  if (!btn) return;
+  var box = btn.parentNode;
+  var count = box.querySelectorAll('.ctl-group .ctl').length;
+  var labelFold = '收纳 ' + count + ' 键';
+  var labelOpen = '展开 ' + count + ' 键';
+  function apply(folded) {
+    box.classList.toggle('folded', folded);
+    btn.textContent = folded ? labelOpen : labelFold;
+    btn.setAttribute('aria-expanded', String(!folded));
+  }
+  btn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    apply(!box.classList.contains('folded'));
+  });
+})();
+</script></body>
+</html>

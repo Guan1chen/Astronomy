@@ -121,6 +121,9 @@
     .badge { top: 94px; font-size: 10px; }
     .season-readout { top: 137px; }
   }
+  /* fold: collapse control bar when it holds more than 4 keys */
+  .ctl-group { display: contents; }
+  .controls.folded .ctl-group { display: none; }
 </style>
 </head>
 <body>
@@ -145,6 +148,8 @@
 <div class="season-readout" id="season-readout"><strong id="season-title"></strong><span id="season-sub">一个冥王星年约 248 个地球年 · 演示已加速</span></div>
 
 <div class="controls" id="controls">
+  <button class="ctl ctl-toggle" id="ctl-toggle" aria-expanded="true">收纳 27 键</button>
+  <div class="ctl-group">
   <button class="ctl" id="btn-pause" data-key="Space"><span>暂停</span><kbd>␣</kbd></button>
   <button class="ctl" id="btn-speed" data-key="S"><span>速度 ×1</span><kbd>S</kbd></button>
   <button class="ctl" id="btn-view" data-key="V"><span>自由视角</span><kbd>V</kbd></button>
@@ -172,6 +177,8 @@
   <button class="ctl" id="btn-tour" data-key="J"><span>自动导览</span><kbd>J</kbd></button>
   <button class="ctl" id="btn-scale" data-key="Y"><span>直径尺度</span><kbd>Y</kbd></button>
   <button class="ctl" id="btn-compare" data-key="K"><span>地月对比</span><kbd>K</kbd></button>
+
+  </div>
 </div>
 
 <div class="scale-note">拖拽即进入自由视角 · 天体直径近似真实比例，轨道距离为示意压缩</div>
@@ -1021,5 +1028,23 @@ setTimeout(() => {
   window.__PLUTO_READY__ = true;
 }, 450);
 </script>
-</body>
+<script>
+(function () {
+  var btn = document.getElementById('ctl-toggle');
+  if (!btn) return;
+  var box = btn.parentNode;
+  var count = box.querySelectorAll('.ctl-group .ctl').length;
+  var labelFold = '收纳 ' + count + ' 键';
+  var labelOpen = '展开 ' + count + ' 键';
+  function apply(folded) {
+    box.classList.toggle('folded', folded);
+    btn.textContent = folded ? labelOpen : labelFold;
+    btn.setAttribute('aria-expanded', String(!folded));
+  }
+  btn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    apply(!box.classList.contains('folded'));
+  });
+})();
+</script></body>
 </html>

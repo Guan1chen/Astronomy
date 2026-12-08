@@ -182,6 +182,9 @@
     .hud.tl h1 { font-size: 18px; }
     .hud.tl .sub:nth-child(3) { display: none; }
   }
+  /* fold: collapse control bar when it holds more than 4 keys */
+  .ctl-group { display: contents; }
+  .controls.folded .ctl-group { display: none; }
 </style>
 </head>
 <body>
@@ -218,6 +221,8 @@
 </div>
 
 <div class="controls" id="controls">
+  <button class="ctl ctl-toggle" id="ctl-toggle" aria-expanded="true">收纳 27 键</button>
+  <div class="ctl-group">
   <button class="ctl" id="btn-pause">暂停<kbd>␣</kbd></button>
   <button class="ctl" id="btn-speed">速度 ×1<kbd>S</kbd></button>
   <button class="ctl" id="btn-view">视角<kbd>V</kbd></button>
@@ -247,6 +252,8 @@
   <button class="ctl" id="btn-chemotaxis">趋化<kbd>Y</kbd></button>
   <button class="ctl" id="btn-quorum">群体感应<kbd>F</kbd></button>
   <button class="ctl" id="btn-biofilm">生物膜<kbd>O</kbd></button>
+
+  </div>
 </div>
 
 <aside class="chart" id="chart">
@@ -2119,5 +2126,23 @@ setTimeout(() => {
   if (ld) ld.classList.add('hide');
 }, 400);
 </script>
-</body>
+<script>
+(function () {
+  var btn = document.getElementById('ctl-toggle');
+  if (!btn) return;
+  var box = btn.parentNode;
+  var count = box.querySelectorAll('.ctl-group .ctl').length;
+  var labelFold = '收纳 ' + count + ' 键';
+  var labelOpen = '展开 ' + count + ' 键';
+  function apply(folded) {
+    box.classList.toggle('folded', folded);
+    btn.textContent = folded ? labelOpen : labelFold;
+    btn.setAttribute('aria-expanded', String(!folded));
+  }
+  btn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    apply(!box.classList.contains('folded'));
+  });
+})();
+</script></body>
 </html>
